@@ -5,45 +5,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Animacja układania – rzędy 1 i 2</title>
 <style>
-  :root { --ink: #1f2430; --muted: #6b7280; --line: #d9dde4; --bg: #f5f3ee; --card: #fff; --accent: #b4572e; }
+  :root { --ink: #1f2430; --muted: #4b5563; --line: #d9dde4; --bg: #f5f3ee; --card: #fff; --accent: #b4572e; --link: #1e6fd9; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
-  body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg);
+  body { font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg);
          display: flex; flex-direction: column; height: 100dvh; }
-  .bar { background: var(--card); border-bottom: 1px solid var(--line); padding: 8px 10px 6px; flex: none; }
-  .controls { display: flex; gap: 6px; align-items: center; }
-  button { font: inherit; padding: 6px 11px; border: 1px solid var(--line); background: #fafafa; border-radius: 6px; cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.link { border: none; background: none; color: #1e6fd9; padding: 0 4px; }
-  .counter { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); margin-left: auto; }
-  .caption { margin-top: 6px; display: flex; gap: 6px; align-items: baseline; }
-  .caption b { flex: 1; font-size: 15px; }
+  .top { background: var(--card); border-bottom: 1px solid var(--line); padding: 8px 12px; flex: none; }
+  .meta { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+  .meta .counter { font-family: ui-monospace, Menlo, monospace; margin-left: auto; }
+  .short { font-weight: 700; font-size: 16px; margin-top: 4px; min-height: 2.7em; }
+  button { font: inherit; border: 1px solid var(--line); background: #fafafa; border-radius: 8px; cursor: pointer; }
+  button.link { border: none; background: none; color: var(--link); padding: 0; font-size: 14px; }
   .stage { flex: 1; min-height: 0; position: relative; }
   .stage svg { width: 100%; height: 100%; display: block; touch-action: pan-y; }
-  .sheet { position: absolute; left: 8px; right: 8px; top: 8px; background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  .bottom { flex: none; display: flex; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
+  .bottom button { padding: 12px 14px; font-size: 17px; }
+  .bottom .next { flex: 1; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  .bottom .auto { font-size: 14px; }
+  .sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; background: #fff; border: 1px solid var(--line); border-radius: 10px;
            padding: 10px 12px; font-size: 14px; box-shadow: 0 4px 14px #0002; display: none; z-index: 2; }
   .sheet.open { display: block; }
-  .sheet .lg { margin: 3px 0; }
+  .sheet .lg { margin: 4px 0; }
   .chunk { transition: transform 0.8s ease, opacity 0.45s ease; }
+  .chunk.placed .lock-heavy, .chunk:not(.placed) .lock-light { display: none; }
   @media (prefers-reduced-motion: reduce) { .chunk { transition: none; } }
 </style>
 </head>
 <body>
 
-<div class="bar">
-  <div class="controls">
-    <button id="prev" aria-label="Poprzedni krok">◀</button>
-    <button id="play" class="primary">▶ Odtwarzaj</button>
-    <button id="next" aria-label="Następny krok">▶</button>
-    <button id="legendBtn" class="link" aria-label="Legenda">ⓘ</button>
+<div class="top">
+  <div class="meta">
+    <button id="moreBtn" class="link">więcej ▾</button>
+    <button id="legendBtn" class="link">legenda ⓘ</button>
     <span class="counter" id="counter"></span>
   </div>
-  <div class="caption"><b id="short"></b><button id="moreBtn" class="link">więcej</button></div>
+  <div class="short" id="short"></div>
 </div>
 
 <div class="stage" id="stage">
   <div class="sheet" id="detail"></div>
   <div class="sheet" id="legend"></div>
+</div>
+
+<div class="bottom">
+  <button id="prev" aria-label="Poprzedni krok">◀</button>
+  <button id="next" class="next">Dalej ▶</button>
+  <button id="play" class="auto" aria-label="Odtwarzaj automatycznie">auto ⏵</button>
 </div>
 
 <script>
@@ -314,22 +321,29 @@ function buildLayoutPlan(cfg, settings) {
 
 /* ============================================================
  * VIEW – wyłącznie rysunek animacji (wymiary pokoju i paneli są w CONFIG)
- * Widok jak stojąc twarzą do prawej ściany: prawa ściana u góry, TARAS po lewej, START po prawej.
+ * Widok jak stojąc twarzą do ściany rzędu 1: ona u góry, TARAS po lewej, START po prawej.
  * Skala nierówna: długość ściśnięta, szerokość panela powiększona.
  * ============================================================ */
 const VIEW = Object.freeze({
   rowsShown: 2, ghostRows: 1,
-  width: 380, height: 404,
-  roomX0: 30, roomX1: 350, wallY: 40, rowThickness: 70,
-  workshopTopY: 272, zoneLabelY: 292, pieceY: 304,
+  width: 380, height: 470,
+  roomX0: 30, roomX1: 350, wallY: 34, rowThickness: 84,
+  workshopTopY: 312, zoneLabelY: 330, pieceY: 340,
   bench: Object.freeze({ x: 30 }), aside: Object.freeze({ x: 150, stepX: 68 }), waste: Object.freeze({ x: 292, stepX: 18 }),
   separation: 8,
-  fonts: Object.freeze({ wall: 12, zone: 11, id: 11, len: 10, variant: 9, cut: 11, rowNo: 10 }),
-  minWidthFor: Object.freeze({ id: 42, len: 26, variant: 50 }),
-  stroke: Object.freeze({ wall: 3, lock: 2, cut: 2.2, focus: 3, arrow: 2.5, edge: 0.8 }),
-  cutDash: "4 3", grooveDash: "3 2.5", lockInset: 2.5, triangle: Object.freeze({ len: 6, half: 5 }),
+  fonts: Object.freeze({ wall: 12, zone: 11, id: 12, len: 11, variant: 10, cut: 12, rowNo: 11, tag: 11 }),
+  minWidthFor: Object.freeze({ id: 42, len: 26, variant: 52 }),
+  stroke: Object.freeze({ wall: 3, tongue: 3, groove: 2.2, cut: 2.6, focus: 3, arrow: 2.5, edge: 0.8, dim: 1.2,
+                          lightLock: 1.4, lightCut: 1.6 }),
+  cutDash: "5 3", grooveDash: "0.1 3.2", lightGrooveDash: "0.1 3",
+  endLock: Object.freeze({ bar: 5, triangleLen: 9, triangleHalf: 8, lightTriangleLen: 5, lightTriangleHalf: 4 }),
+  dimension: Object.freeze({ offsetY: 10, textGap: 13, tick: 4 }),
+  tags: Object.freeze({ firstOffsetY: 14, lineGap: 14 }),
+  tool: "gilotyna, dekor do góry",
+  remeasureToleranceMm: 5,
   autoplayMs: 2600, swipeMinPx: 40,
-  colors: Object.freeze({ focus: "#1e6fd9", arrow: "#1e6fd9", zoneText: "#6b7280", ghost: "#ebe7df", panelEdge: "#8a6a45", waste: "#d7d7d7" })
+  colors: Object.freeze({ lock: "#000000", lightLock: "#6b6b6b", focus: "#1e6fd9", arrow: "#1e6fd9", zoneText: "#4b5563",
+                          ghost: "#ebe7df", panelEdge: "#8a6a45", waste: "#d7d7d7", keep: "#1b7a3a", aside: "#1e6fd9", trash: "#6b7280" })
 });
 
 /* ============================================================
@@ -341,12 +355,19 @@ const Geometry = (() => {
   const sy = VIEW.rowThickness / PW;
   const len = (mm) => mm * sx;
   return Object.freeze({
-    sx, sy, len, T: VIEW.rowThickness,
+    len, T: VIEW.rowThickness,
     rowY: (rowIndex) => VIEW.wallY + gap * sy + rowIndex * VIEW.rowThickness,
     placeOf: (p) => ({ x: VIEW.roomX1 - gap * sx - len(p.offsetMm + p.lenMm), y: VIEW.wallY + gap * sy + p.row.index * VIEW.rowThickness }),
     roomBottomY: VIEW.wallY + (VIEW.rowsShown + VIEW.ghostRows) * VIEW.rowThickness + gap * sy
   });
 })();
+
+/* ============================================================
+ * Wording – słowa zamiast samych symboli (jedno miejsce na nazwy zamków)
+ * ============================================================ */
+const Wording = Object.freeze({
+  lockName: (front) => front ? "zamka z trójkątem ◀" : "zamka bez trójkąta ▮"
+});
 
 /* ============================================================
  * TimelineBuilder – kroki: krótkie polecenie + szczegóły po kliknięciu
@@ -358,7 +379,7 @@ const TimelineBuilder = Object.freeze({
     let wasteCount = 0;
     const bench = { x: V.bench.x, y: V.pieceY };
     const def = (id, props) => chunks.set(id, { id, label: id, ...props });
-    const put = (id, pos) => cur.set(id, { op: 1, ...pos });
+    const put = (id, pos) => cur.set(id, { op: 1, placed: false, ...pos });
     const hide = (id) => { const s = cur.get(id); if (s) cur.set(id, { ...s, op: 0 }); };
     const snap = (short, detail, overlay = {}) => steps.push({ short, detail, overlay, state: new Map([...cur].map(([k, v]) => [k, { ...v }])) });
     const asidePos = (id) => {
@@ -370,23 +391,30 @@ const TimelineBuilder = Object.freeze({
     const freeAside = (id) => { const i = asideSlots.indexOf(id); if (i >= 0) asideSlots[i] = null; };
     const wastePos = () => ({ x: V.waste.x + (wasteCount++) * V.waste.stepX, y: V.pieceY });
 
+    const pieces = plan.pieces.filter((x) => x.row.index < V.rowsShown);
+    const row1Panels = [...new Set(pieces.filter((p) => p.row.isFirst).map((p) => p.cut ? p.cut.sourceId : p.id))];
+
     const longSide = (p) => p.row.isFirst
-      ? "Długi bok od strony prawej ściany: pióro odcięte, klin 10 mm."
-      : "Pióro (bok od strony rzędu 1) wsuń pod kątem we wpust rzędu 1 i opuść.";
-    const placeShort = (p) => p.role === "start" ? `Połóż ${p.id} przy ${W.bottom}`
-      : p.role === "end" ? `Połóż ${p.id} przy ${W.top}` : `Połóż ${p.id} za poprzednim`;
+      ? "Długi bok z odciętym piórem do ściany rzędu 1 (klin 10 mm)."
+      : "Pióro (długi bok od strony rzędu 1) wsuń pod kątem we wpust rzędu 1 i opuść.";
+    const placeShort = (p) => p.role === "start" ? `Połóż ${p.id} przy ${W.bottom} (klin 10 mm)`
+      : p.role === "end" ? `Połóż ${p.id} przy ${W.top} (klin 10 mm)` : `Połóż ${p.id} za poprzednim`;
     const placeDetail = (p) => {
-      if (p.role === "start") return `Krawędź cięta do ściany ${W.bottom} (klin 10 mm), zamek ◀ w stronę ${W.top}. ${longSide(p)}`;
-      if (p.role === "end") return `Zamek tylny ▮ na zamek ◀ poprzedniego panela, krawędź cięta do ściany ${W.top} (klin 10 mm). ${longSide(p)}`;
-      return `Zamek tylny ▮ na zamek ◀ poprzedniego panela. ${longSide(p)}`;
+      if (p.role === "start") return `Krawędź cięta do ściany ${W.bottom}, klin 10 mm. Zamek z trójkątem ◀ w stronę ${W.top}. ${longSide(p)}`;
+      if (p.role === "end") return `Zamek bez trójkąta ▮ na zamek ◀ poprzedniego panela, krawędź cięta do ściany ${W.top}, klin 10 mm. ${longSide(p)}`;
+      return `Zamek bez trójkąta ▮ na zamek ◀ poprzedniego panela. ${longSide(p)}`;
     };
     const focusOf = (p, place) => ({ focusPlace: { ...place, w: G.len(p.lenMm), h: G.T } });
 
-    snap("Przygotuj kliny 10 mm",
-      `Kliny przy ścianie ${W.bottom} i przy prawej ścianie. Każdy panel trzymasz tak samo: zamek przedni ◀ w stronę ${W.top}. Paneli NIE obracasz – ścinki leżą tak, jak były w panelu.`);
+    snap("Rozpoznaj zamki: zaznacz ◀ na spodzie",
+      `Porównaj oba krótkie końce pierwszego panela – mają różne zamki. Ten, na który dokłada się kolejny panel (rysunek w ulotce), to zamek przedni ◀. Narysuj ołówkiem strzałkę ◀ na spodzie przy tym końcu. Panel kładziesz ZAWSZE tym końcem w stronę ${W.top}. Odmierzasz po dekorze, od krawędzi dekoru – nie od wystającego zamka.`);
+    snap(`Kliny 10 mm: ${W.bottom} i ściana rzędu 1`,
+      `Kliny dystansowe 10 mm przy ścianie ${W.bottom}, wzdłuż ściany rzędu 1 i przy ${W.top} (na końcu rzędu).`);
+    snap(`Rząd 1: odetnij pióro z ${row1Panels.length} paneli`,
+      `Panele ${row1Panels.join(", ")}: odetnij pióro z długiego boku (czarna ciągła linia u góry) wyrzynarką – gilotyna tnie tylko w poprzek. Prowadź wzdłuż listwy lub łaty; nierówności zakryje listwa przypodłogowa.`);
 
     let prevRow = 0;
-    for (const p of plan.pieces.filter((x) => x.row.index < V.rowsShown)) {
+    for (const p of pieces) {
       const place = G.placeOf(p);
       if (p.row.index !== prevRow) {
         prevRow = p.row.index;
@@ -394,36 +422,38 @@ const TimelineBuilder = Object.freeze({
           `Rząd ${p.row.number} zaczynasz ZNOWU przy ścianie ${W.bottom}, a nie tam, gdzie skończyłeś (${W.top}). Każdy rząd idzie w tym samym kierunku.`,
           { returnArrow: { rowIndex: p.row.index } });
       }
-      const tongue = p.row.isFirst ? " Rząd 1: odetnij pióro z długiego boku od strony prawej ściany." : "";
 
       if (p.role === "full") {
-        def(p.id, { lenMm: P, variant: p.variant, front: true, back: true, cutTongue: p.row.isFirst });
+        def(p.id, { lenMm: P, variant: p.variant, front: true, back: true, cutTongue: p.row.isFirst, isNew: true });
         put(p.id, bench);
-        snap(`Weź ${p.id} (paczka ${p.pack})`, `Cały panel, zamek ◀ w stronę ${W.top}.${tongue}`, { focusChunk: p.id });
-        put(p.id, place);
+        snap(`Weź ${p.id} – nowy, ◀ w stronę ${W.top}`, `Cały panel z paczki ${p.pack}, bez cięcia.`, { focusChunk: p.id });
+        put(p.id, { ...place, placed: true });
         snap(placeShort(p), placeDetail(p), focusOf(p, place));
         continue;
       }
 
       const c = p.cut, keepFront = c.keepLock === "front";
-      const fromSide = keepFront ? "◀ (przedniego)" : "▮ (tylnego)";
       const restLen = Math.max(c.restLenMm, 0);
       const cutX = bench.x + G.len(keepFront ? c.usedLenMm : c.sourceLenMm - c.usedLenMm);
+      const lockEdgeX = keepFront ? bench.x : bench.x + G.len(c.sourceLenMm);
       const usedId = c.kind === "new" ? p.id : `${c.sourceId}~u`;
       const restId = c.kind === "new" ? c.restId : `${c.sourceId}~w`;
+      const measure = `od ${Wording.lockName(keepFront)}`;
+      const endCheck = p.role === "end"
+        ? ` Plan: ${cm(c.usedLenMm)}. Sprawdź na miejscu sposobem z filmu: połóż panel obrócony o 180° obok rzędu, dosunięty do ${W.top} z klinem 10 mm, i zaznacz, gdzie kończy się ostatni panel. Jeśli wyjdzie inaczej niż plan o więcej niż ${V.remeasureToleranceMm} mm – tnij według pomiaru na miejscu. Do podłogi i tak kładziesz go zamkiem ◀ w stronę ${W.top}.`
+        : "";
+      const cutOverlay = { cutLine: { x: cutX, fromX: lockEdgeX, label: `${cm(c.usedLenMm)} od ${keepFront ? "◀" : "▮"}` }, focusChunk: c.sourceId };
 
       if (c.kind === "new") {
-        def(c.sourceId, { lenMm: P, variant: p.variant, front: true, back: true });
+        def(c.sourceId, { lenMm: P, variant: p.variant, front: true, back: true, isNew: true });
         put(c.sourceId, bench);
-        snap(`Weź ${c.sourceId}, odmierz ${cm(c.usedLenMm)} od ${keepFront ? "◀" : "▮"}`,
-          `Panel z paczki ${p.pack}. Odmierz ${cm(c.usedLenMm)} od strony zamka ${fromSide} i zaznacz linię cięcia.`,
-          { cutLine: { x: cutX, label: cm(c.usedLenMm) }, focusChunk: c.sourceId });
+        snap(`Weź ${c.sourceId}: odmierz ${cm(c.usedLenMm)} ${measure}`,
+          `Panel z paczki ${p.pack}, ${V.tool}. Odmierz ${cm(c.usedLenMm)} od czarnej krawędzi ${Wording.lockName(keepFront)}, zaznacz i tnij.${endCheck}`, cutOverlay);
       } else {
         freeAside(c.sourceId);
         put(c.sourceId, bench);
-        snap(`Weź ścinek ${c.sourceId}, odmierz ${cm(c.usedLenMm)}`,
-          `Ścinek z odłożonych ma ${cm(c.sourceLenMm)}. Odmierz ${cm(c.usedLenMm)} od strony zamka ${fromSide}; sprawdź miarką na miejscu (dylatacja 10 mm).`,
-          { cutLine: { x: cutX, label: cm(c.usedLenMm) }, focusChunk: c.sourceId });
+        snap(`Weź ścinek ${c.sourceId}: odmierz ${cm(c.usedLenMm)} ${measure}`,
+          `Ścinek z odłożonych (${cm(c.sourceLenMm)}), ${V.tool}. Odmierz ${cm(c.usedLenMm)} od czarnej krawędzi ${Wording.lockName(keepFront)}.${endCheck}`, cutOverlay);
       }
 
       const usedX = keepFront ? bench.x : bench.x + G.len(restLen) + V.separation;
@@ -434,38 +464,53 @@ const TimelineBuilder = Object.freeze({
       hide(c.sourceId);
       put(usedId, { x: usedX, y: bench.y });
       put(restId, { x: restX, y: bench.y });
-      const restWhat = c.restStored ? "odłóż" : "odpad";
-      snap(`Tnij: ${cm(c.usedLenMm)} + ${cm(restLen)} → ${restWhat}`,
-        `${p.id} (${cm(c.usedLenMm)}) użyjesz teraz. Reszta ${c.kind === "new" ? c.restId + " " : ""}(${cm(restLen)}) – ${c.restStored ? "odłóż na później, przyda się w kolejnym rzędzie" : "do odpadu"}.${tongue}`,
-        { focusChunk: usedId });
-      put(usedId, place);
+      const restTag = c.restStored ? { text: "ODŁÓŻ", color: V.colors.aside } : { text: "ODPAD", color: V.colors.trash };
+      snap(`Zostaw ${cm(c.usedLenMm)} (${p.id}) → do podłogi`,
+        `Kawałek z ${Wording.lockName(keepFront)} – ${p.id}, ${cm(c.usedLenMm)} – idzie do podłogi. Reszta ${c.kind === "new" ? c.restId + " " : ""}(${cm(restLen)}) – ${c.restStored ? "odłóż, przyda się w kolejnym rzędzie" : "do odpadu"}.`,
+        { focusChunk: usedId, tags: [{ id: usedId, text: "DO PODŁOGI", color: V.colors.keep }, { id: restId, ...restTag }] });
+      put(usedId, { ...place, placed: true });
       put(restId, c.restStored ? asidePos(restId) : wastePos());
       snap(placeShort(p), placeDetail(p), focusOf(p, place));
     }
     snap("Gotowe: rzędy 1 i 2",
-      `Każdy kolejny rząd tak samo: start przy ${W.bottom}, kawałek początkowy (30 / 70 / 110 cm), całe panele, kawałek końcowy mierzony na miejscu przy ${W.top}. Odłożone ścinki wykorzystasz w kolejnych rzędach.`);
+      `Każdy kolejny rząd tak samo: start przy ${W.bottom}, kawałek początkowy (30 / 70 / 110 cm), całe panele, kawałek końcowy sprawdzony na miejscu przy ${W.top}. Odłożone ścinki wykorzystasz w kolejnych rzędach.`);
     return { chunks, steps };
   }
 });
 
 /* ============================================================
  * StageRenderer – rysunek sceny i kawałków (poziomo, ◀ = kierunek układania)
+ * Każdy kawałek ma dwa zestawy zamków: wyraźny (stół) i lekki (już w podłodze).
  * ============================================================ */
 const StageRenderer = Object.freeze({
   chunkSvg(c) {
-    const V = VIEW, S = V.stroke, F = V.fonts, d = CONFIG.draw, G = Geometry;
-    const w = G.len(c.lenMm), h = G.T, cy = h / 2, ri = V.lockInset;
-    const fill = c.isWaste ? V.colors.waste : d.variantColors[(c.variant - 1) % d.variantColors.length];
-    const cut = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${d.cutColor}" stroke-width="${S.cut}" stroke-dasharray="${V.cutDash}"/>`;
-    const o = [`<rect width="${w}" height="${h}" fill="${fill}" stroke="${V.colors.panelEdge}" stroke-width="${S.edge}"/>`];
-    o.push(c.cutTongue ? cut(0, 0, w, 0) : `<line x1="${ri}" y1="${ri}" x2="${w - ri}" y2="${ri}" stroke="${d.lockColor}" stroke-width="${S.lock}"/>`);
-    if (w > 4 * ri) o.push(`<line x1="${ri}" y1="${h - ri}" x2="${w - ri}" y2="${h - ri}" stroke="${d.lockColor}" stroke-width="${S.lock * 0.7}" stroke-dasharray="${V.grooveDash}"/>`);
-    const t = V.triangle;
-    o.push(c.front ? `<polygon points="${ri},${cy} ${ri + t.len},${cy - t.half} ${ri + t.len},${cy + t.half}" fill="${d.lockColor}"/>` : cut(0, 0, 0, h));
-    o.push(c.back ? `<line x1="${w - ri - 1}" y1="${cy - t.half}" x2="${w - ri - 1}" y2="${cy + t.half}" stroke="${d.lockColor}" stroke-width="${S.lock * 1.4}"/>` : cut(w, 0, w, h));
-    if (c.label && w >= V.minWidthFor.id) o.push(`<text x="${w / 2}" y="${cy - 2}" text-anchor="middle" font-size="${F.id}" font-weight="700" fill="${d.textColor}">${c.label}</text>`);
-    if (w >= V.minWidthFor.len) o.push(`<text x="${w / 2}" y="${cy + F.len + 1}" text-anchor="middle" font-size="${F.len}" fill="${d.textColor}">${Format.cm(c.lenMm).replace(" cm", "")}</text>`);
-    if (!c.isWaste && w >= V.minWidthFor.variant) o.push(`<text x="${w - 10}" y="${F.variant + 5}" text-anchor="end" font-size="${F.variant}" font-weight="800" fill="${d.textColor}">${Format.variant(c.variant, CONFIG)}</text>`);
+    const V = VIEW, S = V.stroke, F = V.fonts, d = CONFIG.draw, G = Geometry, E = V.endLock, C = V.colors;
+    const w = G.len(c.lenMm), h = G.T, cy = h / 2;
+    const fill = c.isWaste ? C.waste : d.variantColors[(c.variant - 1) % d.variantColors.length];
+    const line = (x1, y1, x2, y2, color, width, dash) =>
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}" stroke-linecap="round"` : ""}/>`;
+    const heavyCut = (x1, y1, x2, y2) => line(x1, y1, x2, y2, d.cutColor, S.cut, V.cutDash);
+    const lightCut = (x1, y1, x2, y2) => line(x1, y1, x2, y2, d.cutColor, S.lightCut, V.cutDash);
+
+    const heavy = [], light = [];
+    heavy.push(c.cutTongue ? heavyCut(0, 0, w, 0) : line(0, S.tongue / 2, w, S.tongue / 2, C.lock, S.tongue));
+    light.push(c.cutTongue ? lightCut(0, 0, w, 0) : line(0, 1, w, 1, C.lightLock, S.lightLock));
+    heavy.push(line(0, h - S.groove / 2, w, h - S.groove / 2, C.lock, S.groove, V.grooveDash));
+    light.push(line(0, h - 1, w, h - 1, C.lightLock, S.lightLock, V.lightGrooveDash));
+    if (c.front) {
+      heavy.push(`<rect x="0" y="0" width="${E.bar}" height="${h}" fill="${C.lock}"/>`,
+        `<polygon points="${E.bar + 1},${cy} ${E.bar + 1 + E.triangleLen},${cy - E.triangleHalf} ${E.bar + 1 + E.triangleLen},${cy + E.triangleHalf}" fill="${C.lock}"/>`);
+      light.push(`<polygon points="1,${cy} ${1 + E.lightTriangleLen},${cy - E.lightTriangleHalf} ${1 + E.lightTriangleLen},${cy + E.lightTriangleHalf}" fill="${C.lightLock}"/>`);
+    } else { heavy.push(heavyCut(0, 0, 0, h)); light.push(lightCut(0, 0, 0, h)); }
+    if (c.back) heavy.push(`<rect x="${w - E.bar}" y="0" width="${E.bar}" height="${h}" fill="${C.lock}"/>`);
+    else { heavy.push(heavyCut(w, 0, w, h)); light.push(lightCut(w, 0, w, h)); }
+
+    const o = [`<rect width="${w}" height="${h}" fill="${fill}" stroke="${C.panelEdge}" stroke-width="${S.edge}"/>`,
+      `<g class="lock-heavy">${heavy.join("")}</g>`, `<g class="lock-light">${light.join("")}</g>`];
+    const tx = (c.front ? E.bar + E.triangleLen + 1 : 0) / 2 + w / 2 - (c.back ? E.bar / 2 : 0);
+    if (c.label && w >= V.minWidthFor.id) o.push(`<text x="${tx}" y="${cy - 2}" text-anchor="middle" font-size="${F.id}" font-weight="700" fill="${d.textColor}">${c.label}</text>`);
+    if (w >= V.minWidthFor.len) o.push(`<text x="${tx}" y="${cy + F.len + 1}" text-anchor="middle" font-size="${F.len}" fill="${d.textColor}">${c.isNew ? "nowy" : Format.cm(c.lenMm).replace(" cm", "")}</text>`);
+    if (!c.isWaste && w >= V.minWidthFor.variant) o.push(`<text x="${w - E.bar - 4}" y="${F.variant + 6}" text-anchor="end" font-size="${F.variant}" font-weight="800" fill="${d.textColor}">${Format.variant(c.variant, CONFIG)}</text>`);
     return o.join("");
   },
   staticScene() {
@@ -477,14 +522,14 @@ const StageRenderer = Object.freeze({
     o.push(`<line x1="${x0}" y1="${yTop}" x2="${x0}" y2="${yBot}" stroke="${d.wallColor}" stroke-width="${S.wall}"/>`);
     o.push(`<line x1="${x1}" y1="${yTop}" x2="${x1}" y2="${yBot}" stroke="${d.wallColor}" stroke-width="${S.wall}"/>`);
     o.push(`<line x1="${x0}" y1="${yBot}" x2="${x1}" y2="${yBot}" stroke="${C.zoneText}" stroke-width="1" stroke-dasharray="4 4"/>`);
-    o.push(`<text x="${(x0 + x1) / 2}" y="${yTop - 10}" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">${W.right} · tu stoisz twarzą</text>`);
-    o.push(`<text x="${(x0 + x1) / 2}" y="${yBot + 13}" text-anchor="middle" font-size="${F.zone}" fill="${C.zoneText}">dalej kolejne rzędy</text>`);
+    o.push(`<text x="${(x0 + x1) / 2}" y="${yTop - 9}" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">Ściana rzędu 1 (${W.right.toLowerCase()}) · stoisz twarzą</text>`);
+    o.push(`<text x="${(x0 + x1) / 2}" y="${yBot + 14}" text-anchor="middle" font-size="${F.zone}" fill="${C.zoneText}">dalej kolejne rzędy</text>`);
     o.push(`<text transform="translate(${x0 - 10},${(yTop + yBot) / 2}) rotate(-90)" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">${W.top}</text>`);
     o.push(`<text transform="translate(${x1 + 12},${(yTop + yBot) / 2}) rotate(90)" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">${W.bottom}</text>`);
-    for (let r = 0; r < V.rowsShown + V.ghostRows; r++) o.push(`<text x="${x1 - 4}" y="${G.rowY(r) + G.T - 4}" text-anchor="end" font-size="${F.rowNo}" fill="${C.zoneText}">r${r + 1}</text>`);
+    for (let r = 0; r < V.rowsShown + V.ghostRows; r++) o.push(`<text x="${x1 - 6}" y="${G.rowY(r) + G.T - 6}" text-anchor="end" font-size="${F.rowNo}" font-weight="700" fill="${C.zoneText}">r${r + 1}</text>`);
     o.push(`<line x1="8" y1="${V.workshopTopY}" x2="${V.width - 8}" y2="${V.workshopTopY}" stroke="${C.zoneText}" stroke-width="0.6"/>`);
     const zone = (x, t) => `<text x="${x}" y="${V.zoneLabelY}" font-size="${F.zone}" font-weight="700" fill="${C.zoneText}">${t}</text>`;
-    o.push(zone(V.bench.x, "STÓŁ"), zone(V.aside.x, "ODŁOŻONE"), zone(V.waste.x, "ODPAD"));
+    o.push(zone(V.bench.x, "STÓŁ (gilotyna)"), zone(V.aside.x, "ODŁOŻONE"), zone(V.waste.x, "ODPAD"));
     return o.join("");
   },
   overlay(ov, chunks, state) {
@@ -497,9 +542,21 @@ const StageRenderer = Object.freeze({
       o.push(box(s.x, s.y, G.len(c.lenMm), G.T));
     }
     if (ov.cutLine) {
-      const x = ov.cutLine.x, y1 = V.pieceY - 6, y2 = V.pieceY + G.T + 6;
+      const { x, fromX, label } = ov.cutLine, D = V.dimension;
+      const y1 = V.pieceY - 6, y2 = V.pieceY + G.T + 6, yd = V.pieceY + G.T + D.offsetY;
       o.push(`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${d.cutColor}" stroke-width="${S.cut * 1.3}" stroke-dasharray="${V.cutDash}"/>`);
-      o.push(`<text x="${x}" y="${y2 + F.cut + 2}" text-anchor="middle" font-size="${F.cut}" font-weight="800" fill="${d.cutColor}">✂ ${ov.cutLine.label}</text>`);
+      o.push(`<line x1="${fromX}" y1="${yd}" x2="${x}" y2="${yd}" stroke="${C.lock}" stroke-width="${S.dim}"/>`);
+      for (const tx of [fromX, x]) o.push(`<line x1="${tx}" y1="${yd - D.tick}" x2="${tx}" y2="${yd + D.tick}" stroke="${C.lock}" stroke-width="${S.dim}"/>`);
+      o.push(`<text x="${Math.min(fromX, x)}" y="${yd + D.textGap}" font-size="${F.cut}" font-weight="800" fill="${d.cutColor}">✂ ${label}</text>`);
+    }
+    if (ov.tags) {
+      ov.tags.forEach((t, i) => {
+        const s = state.get(t.id), c = chunks.get(t.id);
+        if (!s) return;
+        const cx = s.x + G.len(c.lenMm) / 2, y = s.y + G.T + V.tags.firstOffsetY + i * V.tags.lineGap;
+        o.push(`<line x1="${cx}" y1="${s.y + G.T}" x2="${cx}" y2="${y - F.tag + 2}" stroke="${t.color}" stroke-width="1"/>`);
+        o.push(`<text x="${cx}" y="${y}" text-anchor="middle" font-size="${F.tag}" font-weight="800" fill="${t.color}">${t.text}</text>`);
+      });
     }
     if (ov.returnArrow) {
       const y = G.rowY(ov.returnArrow.rowIndex) + G.T / 2, xa = V.roomX0 + 14, xb = V.roomX1 - 14;
@@ -512,7 +569,7 @@ const StageRenderer = Object.freeze({
 });
 
 /* ============================================================
- * Player – kroki, odtwarzanie, przesuwanie palcem, panele „więcej” i legenda
+ * Player – kroki, odtwarzanie, przesuwanie palcem, „więcej” i legenda
  * ============================================================ */
 const Player = (() => {
   const el = (id) => document.getElementById(id);
@@ -531,12 +588,14 @@ const Player = (() => {
     }
     parts.push(`<g id="overlay"></g></svg>`);
     el("stage").insertAdjacentHTML("beforeend", parts.join(""));
-    const d = CONFIG.draw, W = CONFIG.room.wallLabels;
+    const d = CONFIG.draw, W = CONFIG.room.wallLabels, C = VIEW.colors;
     el("legend").innerHTML = [
-      `<div class="lg"><b>◀</b> zamek przedni – w stronę ${W.top}, tu dokładasz kolejny panel</div>`,
-      `<div class="lg"><b>▮</b> zamek tylny – łączy się z poprzednim</div>`,
-      `<div class="lg"><span style="color:${d.cutColor}">- - -</span> krawędź cięta</div>`,
-      `<div class="lg"><span style="color:${VIEW.colors.focus}">▭</span> gdzie kładziesz / co bierzesz</div>`,
+      `<div class="lg"><b>▮◀</b> czarna krawędź z trójkątem – zamek przedni, zawsze w stronę ${W.top}</div>`,
+      `<div class="lg"><b>▮</b> czarna krawędź bez trójkąta – zamek tylny, łączy się z poprzednim</div>`,
+      `<div class="lg"><b>━</b> czarna ciągła (długi bok) – pióro · <b>┈</b> kropki – wpust</div>`,
+      `<div class="lg"><span style="color:${d.cutColor}"><b>- - -</b></span> czerwona przerywana – krawędź cięta</div>`,
+      `<div class="lg">„nowy” – cały panel z paczki · W1…W10 – wzór dekoru</div>`,
+      `<div class="lg"><span style="color:${C.focus}">▭</span> co bierzesz / gdzie kładziesz · w podłodze zamki są szare</div>`,
       `<div class="lg">Widok schematyczny: długość ściśnięta, szerokość powiększona.</div>`
     ].join("");
   }
@@ -546,19 +605,20 @@ const Player = (() => {
     const step = steps[index];
     document.querySelectorAll(".chunk").forEach((node) => {
       const s = step.state.get(node.dataset.id);
-      if (s) { node.style.transform = `translate(${s.x}px, ${s.y}px)`; node.style.opacity = s.op; }
+      if (s) { node.style.transform = `translate(${s.x}px, ${s.y}px)`; node.style.opacity = s.op; node.classList.toggle("placed", !!s.placed); }
       else node.style.opacity = 0;
     });
     el("overlay").innerHTML = StageRenderer.overlay(step.overlay, chunks, step.state);
     el("short").textContent = step.short;
     el("detail").textContent = step.detail;
-    el("counter").textContent = `${index + 1}/${steps.length}`;
+    el("counter").textContent = `krok ${index + 1}/${steps.length}`;
+    el("next").textContent = index >= steps.length - 1 ? "Koniec" : "Dalej ▶";
   }
 
   function togglePlay() {
-    if (timer) { clearInterval(timer); timer = null; el("play").textContent = "▶ Odtwarzaj"; return; }
+    if (timer) { clearInterval(timer); timer = null; el("play").textContent = "auto ⏵"; return; }
     if (index >= steps.length - 1) show(0);
-    el("play").textContent = "❚❚ Pauza";
+    el("play").textContent = "stop ❚❚";
     timer = setInterval(() => { if (index >= steps.length - 1) togglePlay(); else show(index + 1); }, VIEW.autoplayMs);
   }
   const toggleSheet = (id, other) => { el(other).classList.remove("open"); el(id).classList.toggle("open"); };
