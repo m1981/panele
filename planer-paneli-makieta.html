@@ -85,9 +85,8 @@
         <select id="pattern"></select>
       </div>
       <div class="field">
-        <div class="lbl">Start każdego rzędu</div>
-        <label><input type="radio" name="startEdge" value="bottom"> od dolnej krótkiej ściany (wariant 2)</label>
-        <label><input type="radio" name="startEdge" value="top"> od górnej krótkiej ściany (wariant 1)</label>
+        <div class="lbl">START każdego rzędu</div>
+        <div id="startEdgeOptions"></div>
       </div>
       <div class="field">
         <div class="lbl">Pobieranie paneli</div>
@@ -153,12 +152,15 @@
 "use strict";
 
 /* ============================================================
- * SSOT – jedyne źródło liczb i ustawień
+ * SSOT – jedyne źródło liczb i ustawień.
+ * Pojęcia (nazwy i znaczenia: krawędź P/W, kawałek a/b, START/META, …) definiuje SLOWNIK.md.
  * ============================================================ */
 const CONFIG = Object.freeze({
   room: Object.freeze({ name: "Salon", lengthMm: 6577, widthMm: 5727,
-    wallLabels: Object.freeze({ top: "TARAS", bottom: "START", right: "PRAWA ściana", left: "LEWA ściana" }) }),
-  expansionGapMm: 10,
+    walls: Object.freeze({ terrace: "TARAS", kitchen: "KUCHNIA", row1: "ściana rzędu 1", opposite: "ściana przeciwległa" }),
+    planSides: Object.freeze({ top: "terrace", bottom: "kitchen", right: "row1", left: "opposite" }),   // która ściana leży na której stronie planu
+    roleNames: Object.freeze({ start: "START", meta: "META" }) }),
+  expansionGapMm: 12,
   panel: Object.freeze({ name: "Kronoplus Dąb Paryski 7 mm AC4", lengthMm: 1285, widthMm: 192, perPack: 10 }),
   cutting: Object.freeze({ kerfMm: 3, minPieceMm: 300, minJointOffsetMm: 300, minRowWidthMm: 50 }),
   purchase: Object.freeze({ reserveRatio: 0.05 }),
@@ -169,26 +171,49 @@ const CONFIG = Object.freeze({
   }),
   decor: Object.freeze({ variantsMin: 1, variantsMax: 10, labelPrefix: "W" }),
   picking: Object.freeze({ mixPacksMin: 2, mixPacksMax: 5 }),
-  defaults: Object.freeze({ pattern: "p30_70_110", startEdge: "bottom", picking: "sequential", mixPacks: 3, variants: 10, colorBy: "variant" }),
+  defaults: Object.freeze({ pattern: "p30_70_110", startEdge: "top", picking: "sequential", mixPacks: 3, variants: 10, colorBy: "variant" }),
   print: Object.freeze({ layoutPages: 2 }),
-  ids: Object.freeze({ frontPartSuffix: "a", backPartSuffix: "b", packPrefix: "P", numberDigits: 2 }),
+  ids: Object.freeze({ pieceSuffix: Object.freeze({ W: "a", P: "b" }), packPrefix: "P", numberDigits: 2 }),   // kawałek a = z krótką krawędzią W, b = z krótką krawędzią P
   draw: Object.freeze({
     marginMm: 520, wallStrokeMm: 40, labelFontMm: 120, rowNoFontMm: 70, idFontMm: 58, variantFontMm: 56,
     minLenForIdMm: 450, minLenForVariantMm: 120, variantInsetMm: 95,
-    lockStrokeMm: 10, grooveDash: "30 22", cutStrokeMm: 14, cutDash: "40 25",
-    lockInsetMm: 22, triangleHalfMm: 32, triangleDepthMm: 38, highlightStrokeMm: 34, conflictStrokeMm: 12,
+    edgeStrokeMm: 10, grooveDash: "30 22", cutStrokeMm: 14, cutDash: "40 25",
+    edgeInsetMm: 22, triangleHalfMm: 32, triangleDepthMm: 38, highlightStrokeMm: 34, conflictStrokeMm: 12,
     packColors: Object.freeze(["#e6cda6", "#d4b285", "#ecd9ba", "#c9a678"]),
     variantColors: Object.freeze(["#f4c7a1", "#c9e4b4", "#b9d7f0", "#f3e19a", "#e0c3ec", "#a9e0d8", "#f6b7b7", "#d9d2b6", "#c7c9f2", "#f8d3e6"]),
     offcutTint: "#ffffff66",
-    lockColor: "#5b3a1e", cutColor: "#c62828", highlightColor: "#1e6fd9", conflictColor: "#d50000",
+    edgeColor: "#5b3a1e", cutColor: "#c62828", highlightColor: "#1e6fd9", conflictColor: "#d50000",
     wallColor: "#1f2430", textColor: "#3a2a18", labelColor: "#6b7280"
   })
+});
+
+/* ============================================================
+ * Edge – krótka krawędź panela: "W" (wpust, półka) albo "P" (pióro)
+ * ============================================================ */
+const Edge = Object.freeze({ W: "W", P: "P", other: (e) => (e === "W" ? "P" : "W") });
+
+/* ============================================================
+ * Walls – nazwy ścian i role START/META (role wyliczane ze strony startu)
+ * ============================================================ */
+const Walls = Object.freeze({
+  OPPOSITE_SIDE: Object.freeze({ top: "bottom", bottom: "top", left: "right", right: "left" }),
+  nameOf: (cfg, side) => cfg.room.walls[cfg.room.planSides[side]],
+  /** startSide – strona planu ("top" | "bottom"), przy której zaczyna się każdy rząd */
+  roles(cfg, startSide) {
+    const metaSide = Walls.OPPOSITE_SIDE[startSide], N = cfg.room.roleNames;
+    const role = (side, roleName) => {
+      const name = Walls.nameOf(cfg, side);
+      return Object.freeze({ side, name, role: roleName, label: `${name} (${roleName})` });
+    };
+    return Object.freeze({ start: role(startSide, N.start), meta: role(metaSide, N.meta) });
+  }
 });
 
 /* ============================================================
  * Format – prezentacja liczb
  * ============================================================ */
 const Format = Object.freeze({
+  mm: (mm) => `${mm}\u00a0mm`,   // twarda spacja: liczba nie odrywa się od jednostki
   cm: (mm) => (mm / 10).toFixed(1).replace(".", ",") + " cm",
   m: (mm) => (mm / 1000).toFixed(3).replace(".", ",") + " m",
   pct: (ratio) => (ratio * 100).toFixed(1).replace(".", ",") + "%",
@@ -309,60 +334,57 @@ class MixedPackSource extends PanelSourceBase {
 }
 
 /* ============================================================
- * PieceAllocator – przydział sztuk i ścinków (zna tylko IPanelSource)
+ * PieceAllocator – przydział sztuk i odłożonych reszt (zna tylko IPanelSource)
  * ============================================================ */
 const PieceAllocator = Object.freeze({
   allocate(rowPlan, panelSource, cfg) {
     const { kerfMm, minPieceMm } = cfg.cutting;
     const P = cfg.panel.lengthMm;
-    const { frontPartSuffix: A, backPartSuffix: B } = cfg.ids;
-    const offcuts = [];
+    const suffix = cfg.ids.pieceSuffix;
+    const gapText = Format.mm(cfg.expansionGapMm);
+    const offcuts = [];   // odłożone reszty
     const pieces = [];
-    const takeOffcut = (lock, lenMm) => {
-      const c = offcuts.filter((o) => o.lock === lock && o.lenMm >= lenMm).sort((x, y) => x.lenMm - y.lenMm);
+    const takeOffcut = (edge, lenMm) => {
+      const c = offcuts.filter((o) => o.edge === edge && o.lenMm >= lenMm).sort((x, y) => x.lenMm - y.lenMm);
       if (!c.length) return null;
       offcuts.splice(offcuts.indexOf(c[0]), 1);
       return c[0];
     };
-    const storeOrDiscard = (id, lenMm, lock, panel) => {
-      if (lenMm >= minPieceMm) { offcuts.push({ id, lenMm, lock, pack: panel.pack, variant: panel.variant }); return `odłóż resztę ${id} (${Format.cm(lenMm)})`; }
+    const storeOrDiscard = (id, lenMm, edge, panel) => {
+      if (lenMm >= minPieceMm) { offcuts.push({ id, lenMm, edge, pack: panel.pack, variant: panel.variant }); return `odłóż resztę ${id} (${Format.cm(lenMm)})`; }
       return `reszta ${Format.cm(Math.max(lenMm, 0))} – odpad`;
     };
     for (const row of rowPlan.rows) {
       for (const seg of row.segments) {
-        const needLock = seg.role === "start" ? "front" : "back";
+        const needEdge = seg.role === "start" ? Edge.W : Edge.P;   // kawałek początkowy = kawałek a, końcowy = kawałek b
         let id, source, pack, variant, text, cut = null;
         if (seg.role === "full") {
           const p = panelSource.next();
           ({ id, pack, variant } = p); source = "pack";
           text = `Weź ${p.id} z paczki ${p.pack} – cały panel.`;
         } else {
-          const own = needLock === "front" ? A : B, other = needLock === "front" ? B : A;
-          const otherLock = needLock === "front" ? "back" : "front";
-          const o = takeOffcut(needLock, seg.lenMm);
+          const otherEdge = Edge.other(needEdge);
+          const o = takeOffcut(needEdge, seg.lenMm);
           if (o) {
             ({ id, pack, variant } = o); source = "offcut";
             const rest = Math.max(o.lenMm - seg.lenMm - kerfMm, 0);
-            cut = { kind: "offcut", sourceId: o.id, sourceLenMm: o.lenMm, keepLock: needLock, usedLenMm: seg.lenMm, restLenMm: rest, restStored: false };
-            text = `Weź z odłożonych ścinek ${o.id} (${Format.cm(o.lenMm)}) i skróć do ${Format.cm(seg.lenMm)}; reszta ${Format.cm(rest)} – odpad.`;
+            cut = { kind: "offcut", sourceId: o.id, sourceLenMm: o.lenMm, keepEdge: needEdge, usedLenMm: seg.lenMm, restLenMm: rest, restStored: false };
+            text = `Weź odłożoną resztę ${o.id} (${Format.cm(o.lenMm)}) i utnij ${Format.cm(seg.lenMm)} od strony krawędzi ${needEdge}; reszta ${Format.cm(rest)} – odpad.`;
           } else {
             const p = panelSource.next();
-            pack = p.pack; variant = p.variant; source = "cut"; id = p.id + own;
-            const side = needLock === "front" ? "przedniego" : "tylnego";
+            pack = p.pack; variant = p.variant; source = "cut"; id = p.id + suffix[needEdge];
             const restLenMm = P - seg.lenMm - kerfMm;
-            cut = { kind: "new", sourceId: p.id, sourceLenMm: P, keepLock: needLock, usedLenMm: seg.lenMm,
-                    restId: p.id + other, restLenMm, restStored: restLenMm >= minPieceMm };
-            const restNote = storeOrDiscard(p.id + other, restLenMm, otherLock, p);
-            text = `Weź ${p.id} z paczki ${p.pack}: utnij ${Format.cm(seg.lenMm)} od strony zamka ${side} → ${id}; ${restNote}.`;
+            cut = { kind: "new", sourceId: p.id, sourceLenMm: P, keepEdge: needEdge, usedLenMm: seg.lenMm,
+                    restId: p.id + suffix[otherEdge], restLenMm, restStored: restLenMm >= minPieceMm };
+            const restNote = storeOrDiscard(p.id + suffix[otherEdge], restLenMm, otherEdge, p);
+            text = `Weź ${p.id} z paczki ${p.pack}: utnij ${Format.cm(seg.lenMm)} od strony krawędzi ${needEdge} → kawałek ${id}; ${restNote}.`;
           }
-          if (seg.role === "end") text += " Długość sprawdź miarką na miejscu (z dylatacją).";
+          if (seg.role === "end") text += ` Długość sprawdź miarką na miejscu (ze szczeliną dylatacyjną ${gapText}).`;
         }
-        if (row.isFirst) text += " Odetnij pióro od strony ściany.";
         if (row.ripped) text += ` Przetnij wzdłuż na szerokość ${Format.cm(row.widthMm)}.`;
         pieces.push({ step: pieces.length, row, role: seg.role, id, pack, variant, source, cut,
           lenMm: seg.lenMm, offsetMm: seg.offsetMm, widthMm: row.widthMm,
-          cutBack: seg.role === "start", cutFront: seg.role === "end",
-          cutRight: row.isFirst, cutLeft: row.ripped, text });
+          cutShortP: seg.role === "start", cutShortW: seg.role === "end", cutLongW: row.ripped, text });
       }
     }
     return Object.freeze({ pieces, panelsUsed: panelSource.count(), packsOpened: panelSource.packsOpened(), leftoverOffcuts: offcuts });
@@ -465,6 +487,7 @@ const SvgRenderer = Object.freeze({
     const { cfg } = plan, d = cfg.draw;
     const M = d.marginMm, W = cfg.room.widthMm, L = cfg.room.lengthMm, gap = cfg.expansionGapMm, PW = cfg.panel.widthMm;
     const fromBottom = plan.settings.startEdge === "bottom";
+    const roles = Walls.roles(cfg, plan.settings.startEdge);
     const rows = plan.rowPlan.rows;
     const fromRow = options.fromRow ?? 0, toRow = options.toRow ?? rows.length - 1;
     const rowRight = (i) => M + W - gap - i * PW;
@@ -482,26 +505,26 @@ const SvgRenderer = Object.freeze({
       const x = rowRight(p.row.index) - p.widthMm;
       const y = fromBottom ? M + L - gap - p.offsetMm - p.lenMm : M + gap + p.offsetMm;
       const w = p.widthMm, h = p.lenMm, cx = x + w / 2;
-      const frontY = fromBottom ? y : y + h, backY = fromBottom ? y + h : y, dir = fromBottom ? -1 : 1;
-      const ri = d.lockInsetMm;
+      const shortWY = fromBottom ? y : y + h, shortPY = fromBottom ? y + h : y, dir = fromBottom ? -1 : 1;   // krótka krawędź W zawsze w stronę META
+      const ri = d.edgeInsetMm;
       const cutLine = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${d.cutColor}" stroke-width="${d.cutStrokeMm}" stroke-dasharray="${d.cutDash}"/>`;
       out.push(`<g class="piece" data-step="${p.step}">`);
       out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${ColorPolicy.fillFor(p, plan)}" stroke="#8a6a45" stroke-width="4"/>`);
       if (p.source === "offcut") out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${d.offcutTint}"/>`);
       if (p.source !== "pack") out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hatch)"/>`);
-      out.push(p.cutRight ? cutLine(x + w, y, x + w, y + h)
-        : `<line x1="${x + w - d.lockStrokeMm / 2}" y1="${y + ri}" x2="${x + w - d.lockStrokeMm / 2}" y2="${y + h - ri}" stroke="${d.lockColor}" stroke-width="${d.lockStrokeMm}"/>`);
-      out.push(p.cutLeft ? cutLine(x, y, x, y + h)
-        : `<line x1="${x + ri}" y1="${y + ri}" x2="${x + ri}" y2="${y + h - ri}" stroke="${d.lockColor}" stroke-width="${d.lockStrokeMm * 0.6}" stroke-dasharray="${d.grooveDash}"/>`);
-      if (p.cutFront) out.push(cutLine(x, frontY, x + w, frontY));
+      // długa krawędź P – zawsze w stronę ściany rzędu 1 (w prawo), nigdy nie cięta
+      out.push(`<line x1="${x + w - d.edgeStrokeMm / 2}" y1="${y + ri}" x2="${x + w - d.edgeStrokeMm / 2}" y2="${y + h - ri}" stroke="${d.edgeColor}" stroke-width="${d.edgeStrokeMm}"/>`);
+      out.push(p.cutLongW ? cutLine(x, y, x, y + h)
+        : `<line x1="${x + ri}" y1="${y + ri}" x2="${x + ri}" y2="${y + h - ri}" stroke="${d.edgeColor}" stroke-width="${d.edgeStrokeMm * 0.6}" stroke-dasharray="${d.grooveDash}"/>`);
+      if (p.cutShortW) out.push(cutLine(x, shortWY, x + w, shortWY));
       else {
-        const ty = frontY - dir * ri;
-        out.push(`<polygon points="${cx - d.triangleHalfMm},${ty - dir * d.triangleDepthMm} ${cx + d.triangleHalfMm},${ty - dir * d.triangleDepthMm} ${cx},${ty}" fill="${d.lockColor}"/>`);
+        const ty = shortWY - dir * ri;
+        out.push(`<polygon points="${cx - d.triangleHalfMm},${ty - dir * d.triangleDepthMm} ${cx + d.triangleHalfMm},${ty - dir * d.triangleDepthMm} ${cx},${ty}" fill="${d.edgeColor}"/>`);
       }
-      if (p.cutBack) out.push(cutLine(x, backY, x + w, backY));
-      else out.push(`<line x1="${cx - d.triangleHalfMm}" y1="${backY + dir * ri}" x2="${cx + d.triangleHalfMm}" y2="${backY + dir * ri}" stroke="${d.lockColor}" stroke-width="${d.lockStrokeMm}"/>`);
+      if (p.cutShortP) out.push(cutLine(x, shortPY, x + w, shortPY));
+      else out.push(`<line x1="${cx - d.triangleHalfMm}" y1="${shortPY + dir * ri}" x2="${cx + d.triangleHalfMm}" y2="${shortPY + dir * ri}" stroke="${d.edgeColor}" stroke-width="${d.edgeStrokeMm}"/>`);
       if (p.lenMm >= d.minLenForVariantMm && w >= d.variantFontMm * 1.2) {
-        const vy = backY + dir * d.variantInsetMm + (fromBottom ? 0 : d.variantFontMm * 0.7);
+        const vy = shortPY + dir * d.variantInsetMm + (fromBottom ? 0 : d.variantFontMm * 0.7);
         out.push(`<text x="${cx}" y="${vy}" text-anchor="middle" font-size="${d.variantFontMm}" font-weight="800" fill="${d.textColor}">${Format.variant(p.variant, cfg)}</text>`);
       }
       if (p.lenMm >= d.minLenForIdMm && w >= d.idFontMm * 1.2) {
@@ -522,14 +545,18 @@ const SvgRenderer = Object.freeze({
     rows.slice(fromRow, toRow + 1).forEach((row) => {
       out.push(`<text x="${rowRight(row.index) - row.widthMm / 2}" y="${rowNoY}" text-anchor="middle" font-size="${d.rowNoFontMm}" fill="${d.labelColor}">${row.number}</text>`);
     });
-    const start = "START każdego rzędu";
-    const topText = `GÓRNA krótka ściana · ${cfg.room.wallLabels.top}${fromBottom ? "" : " · ▼ " + start}`;
-    const bottomText = `DOLNA krótka ściana${fromBottom ? " · ▲ " + start : ""}`;
+    // opis ściany krótkiej: nazwa + rola (START ze strzałką kierunku układania albo META)
+    const shortWallText = (side) => {
+      const r = side === roles.start.side ? roles.start : roles.meta;
+      const arrow = side === "top" ? "▼" : "▲";
+      return r === roles.start ? `${r.name} · ${arrow} ${r.role} każdego rzędu` : `${r.name} · ${r.role}`;
+    };
+    const topText = shortWallText("top"), bottomText = shortWallText("bottom");
     const label = (x, y, text, rot = 0) => `<text transform="translate(${x},${y}) rotate(${rot})" text-anchor="middle" font-size="${d.labelFontMm}" fill="${d.wallColor}" font-weight="700">${text}</text>`;
     out.push(label(cxView, M - d.labelFontMm * 1.6, options.pageLabel ? `${options.pageLabel} · ${topText}` : `${topText} · ${Format.m(W)}`));
     out.push(label(cxView, M + L + d.labelFontMm * 2.4, bottomText));
-    out.push(label(xMax + d.labelFontMm * 1.6, M + L / 2, includesFirst ? `PRAWA ściana · rząd 1 · ${Format.m(L)}` : `◀ ciąg dalszy: rzędy 1–${fromRow} (strona 1)`, 90));
-    out.push(label(xMin - d.labelFontMm * 1.0, M + L / 2, includesLast ? "LEWA ściana · ostatni rząd" : `ciąg dalszy: rzędy ${toRow + 2}–${rows.length} (strona 2) ▶`, -90));
+    out.push(label(xMax + d.labelFontMm * 1.6, M + L / 2, includesFirst ? `${Walls.nameOf(cfg, "right")} · ${Format.m(L)}` : `◀ ciąg dalszy: rzędy 1–${fromRow} (strona 1)`, 90));
+    out.push(label(xMin - d.labelFontMm * 1.0, M + L / 2, includesLast ? `${Walls.nameOf(cfg, "left")} · ostatni rząd` : `ciąg dalszy: rzędy ${toRow + 2}–${rows.length} (strona 2) ▶`, -90));
     out.push(`</svg>`);
     return out.join("");
   }
@@ -545,15 +572,16 @@ const LegendRenderer = Object.freeze({
     const swatches = plan.settings.colorBy === "pack"
       ? d.packColors.map((c, i) => `<span class="sw" style="background:${c}">P${i + 1}+${d.packColors.length}k</span>`).join("")
       : Array.from({ length: plan.variantModel.count }, (_, i) => `<span class="sw" style="background:${d.variantColors[i % d.variantColors.length]}">${Format.variant(i + 1, cfg)}</span>`).join("");
+    const meta = Walls.roles(cfg, plan.settings.startEdge).meta, sfx = cfg.ids.pieceSuffix;
     const rows = [
-      [sw(`<line x1="40" y1="2" x2="40" y2="20" stroke="${d.lockColor}" stroke-width="4"/>`), "Pióro – długi bok, w prawo (do ułożonego rzędu)"],
-      [sw(`<line x1="6" y1="2" x2="6" y2="20" stroke="${d.lockColor}" stroke-width="2.5" stroke-dasharray="4 3"/>`), "Wpust – długi bok, w lewo (tu wchodzi kolejny rząd)"],
-      [sw(`<polygon points="15,16 31,16 23,5" fill="${d.lockColor}"/>`), "Zamek przedni – tu dokładasz następny panel"],
-      [sw(`<line x1="13" y1="11" x2="33" y2="11" stroke="${d.lockColor}" stroke-width="4"/>`), "Zamek tylny – łączy się z poprzednim panelem"],
-      [sw(`<line x1="2" y1="11" x2="44" y2="11" stroke="${d.cutColor}" stroke-width="4" stroke-dasharray="7 4"/>`), "Krawędź cięta (przy ścianie)"],
-      [sw(`<rect x="2" y="2" width="42" height="18" fill="#eee" stroke="#8a6a45"/><line x1="2" y1="20" x2="20" y2="2" stroke="#0003" stroke-width="3"/><line x1="20" y1="20" x2="38" y2="2" stroke="#0003" stroke-width="3"/>`), "Kawałek cięty (kreskowanie); jaśniejszy = ze ścinka"],
-      [sw(`<rect x="3" y="3" width="40" height="16" fill="none" stroke="${d.conflictColor}" stroke-width="2"/>`), "Konflikt: styka się z panelem w tym samym wariancie"],
-      [`<span class="mono" style="width:46px">P2-07a</span>`, `Paczka 2, sztuka 7; „${cfg.ids.frontPartSuffix}” – część z zamkiem przednim, „${cfg.ids.backPartSuffix}” – z tylnym`]
+      [sw(`<line x1="40" y1="2" x2="40" y2="20" stroke="${d.edgeColor}" stroke-width="4"/>`), "Długa krawędź P (pióro) – w prawo, do ściany rzędu 1 / ułożonego rzędu"],
+      [sw(`<line x1="6" y1="2" x2="6" y2="20" stroke="${d.edgeColor}" stroke-width="2.5" stroke-dasharray="4 3"/>`), "Długa krawędź W (wpust) – w lewo, tu wpinasz kolejny rząd"],
+      [sw(`<polygon points="15,16 31,16 23,5" fill="${d.edgeColor}"/>`), `Krótka krawędź W – zawsze w stronę ${meta.label}, tu dokładasz następny panel`],
+      [sw(`<line x1="13" y1="11" x2="33" y2="11" stroke="${d.edgeColor}" stroke-width="4"/>`), "Krótka krawędź P – wpięta w krótką krawędź W poprzedniego panela"],
+      [sw(`<line x1="2" y1="11" x2="44" y2="11" stroke="${d.cutColor}" stroke-width="4" stroke-dasharray="7 4"/>`), "Krawędź cięta – zawsze do ściany, pod klin"],
+      [sw(`<rect x="2" y="2" width="42" height="18" fill="#eee" stroke="#8a6a45"/><line x1="2" y1="20" x2="20" y2="2" stroke="#0003" stroke-width="3"/><line x1="20" y1="20" x2="38" y2="2" stroke="#0003" stroke-width="3"/>`), "Kawałek (kreskowanie); jaśniejszy = z odłożonej reszty"],
+      [sw(`<rect x="3" y="3" width="40" height="16" fill="none" stroke="${d.conflictColor}" stroke-width="2"/>`), "Konflikt wariantu: styka się z panelem w tym samym wariancie dekoru"],
+      [`<span class="mono" style="width:46px">P2-07${sfx.W}</span>`, `Paczka 2, sztuka 7; „${sfx.W}” – kawałek ${sfx.W} (z krótką krawędzią W), „${sfx.P}” – kawałek ${sfx.P} (z krótką krawędzią P)`]
     ];
     return `<div class="legend-row"><span style="width:46px;font-weight:700">${plan.settings.colorBy === "pack" ? "Paczka" : "Wariant"}</span><div class="swatches">${swatches}</div></div>`
       + rows.map(([g, t]) => `<div class="legend-row">${g}<span>${t}</span></div>`).join("");
@@ -572,7 +600,7 @@ const CutListReporter = Object.freeze({
       const cls = plan.conflicts.steps.has(p.step) ? "cf" : "";
       return `<span class="${cls}">${p.id}·${Format.variant(p.variant, cfg)}</span>`;
     };
-    const head = `<tr><th>Rząd</th><th>Szer.</th><th>Początek</th><th>Całe panele</th><th>Koniec</th><th>Przes. styków</th></tr>`;
+    const head = `<tr><th>Rząd</th><th>Szer.</th><th>Kawałek początkowy</th><th>Całe panele</th><th>Kawałek końcowy</th><th>Przes. styków</th></tr>`;
     const body = plan.rowPlan.rows.map((row) => {
       const ps = byRow.get(row.index);
       const start = ps.find((p) => p.role === "start"), end = ps.find((p) => p.role === "end");
@@ -608,7 +636,8 @@ const PrintRenderer = Object.freeze({
   summary(plan) {
     const s = plan.settings;
     const picking = s.picking === "mixed" ? `mieszanie z ${s.mixPacks} paczek` : "paczka po paczce";
-    return `<p><b>Ustawienia:</b> wzór ${plan.strategy.label}; start rzędu ${s.startEdge === "bottom" ? "od dolnej ściany" : "od górnej ściany"}; ${picking}; wariantów dekoru N = ${s.variants}.
+    const roles = Walls.roles(plan.cfg, s.startEdge);
+    return `<p><b>Ustawienia:</b> wzór ${plan.strategy.label}; ${roles.start.role}: ${roles.start.name}, ${roles.meta.role}: ${roles.meta.name}; ${picking}; wariantów dekoru N = ${s.variants}.
       <b>Paczek do kupienia:</b> ${plan.packsToBuy}; konflikty wariantów: ${plan.conflicts.inRow} w rzędzie, ${plan.conflicts.betweenRows} między rzędami.</p>`;
   }
 });
@@ -639,7 +668,7 @@ const App = (() => {
     el("cutlist").innerHTML = CutListReporter.render(plan, p.row.index);
     el("stepRange").value = state.step;
     el("stepCounter").textContent = `${state.step + 1} / ${plan.pieces.length}`;
-    const roleName = { start: "początek", full: "środek", end: "koniec" }[p.role];
+    const roleName = { start: "kawałek początkowy", full: "cały panel", end: "kawałek końcowy" }[p.role];
     const conflict = plan.conflicts.steps.has(p.step) ? ` <span class="cf">· konflikt wariantu!</span>` : "";
     el("stepText").innerHTML = `<b>Rząd ${p.row.number} (${p.row.type}) · ${roleName} · <span class="mono">${p.id}</span> · ${Format.variant(p.variant, CONFIG)}</b>${conflict}<br>${p.text}`;
   }
@@ -652,8 +681,12 @@ const App = (() => {
 
   function init() {
     const c = CONFIG;
-    el("subtitle").textContent = `${Format.m(c.room.lengthMm)} × ${Format.m(c.room.widthMm)} · ${c.panel.name} (${c.panel.lengthMm}×${c.panel.widthMm} mm, ${c.panel.perPack} szt./paczka) · dylatacja ${c.expansionGapMm} mm`;
+    el("subtitle").textContent = `${Format.m(c.room.lengthMm)} × ${Format.m(c.room.widthMm)} · ${c.panel.name} (${c.panel.lengthMm}×${c.panel.widthMm} mm, ${c.panel.perPack} szt./paczka) · szczelina dylatacyjna ${Format.mm(c.expansionGapMm)}`;
     el("pattern").innerHTML = Object.entries(c.patterns).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join("");
+    el("startEdgeOptions").innerHTML = ["top", "bottom"].map((side) => {
+      const r = Walls.roles(c, side);
+      return `<label><input type="radio" name="startEdge" value="${side}"> ${r.start.role}: ${r.start.name} → ${r.meta.role}: ${r.meta.name}</label>`;
+    }).join("");
     el("pattern").value = settings.pattern;
     el("colorBy").value = settings.colorBy;
     document.querySelector(`input[name=startEdge][value=${settings.startEdge}]`).checked = true;

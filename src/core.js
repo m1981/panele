@@ -1,10 +1,13 @@
 /* ============================================================
- * SSOT – jedyne źródło liczb i ustawień
+ * SSOT – jedyne źródło liczb i ustawień.
+ * Pojęcia (nazwy i znaczenia: krawędź P/W, kawałek a/b, START/META, …) definiuje SLOWNIK.md.
  * ============================================================ */
 const CONFIG = Object.freeze({
   room: Object.freeze({ name: "Salon", lengthMm: 6577, widthMm: 5727,
-    wallLabels: Object.freeze({ top: "TARAS", bottom: "START", right: "PRAWA ściana", left: "LEWA ściana" }) }),
-  expansionGapMm: 10,
+    walls: Object.freeze({ terrace: "TARAS", kitchen: "KUCHNIA", row1: "ściana rzędu 1", opposite: "ściana przeciwległa" }),
+    planSides: Object.freeze({ top: "terrace", bottom: "kitchen", right: "row1", left: "opposite" }),   // która ściana leży na której stronie planu
+    roleNames: Object.freeze({ start: "START", meta: "META" }) }),
+  expansionGapMm: 12,
   panel: Object.freeze({ name: "Kronoplus Dąb Paryski 7 mm AC4", lengthMm: 1285, widthMm: 192, perPack: 10 }),
   cutting: Object.freeze({ kerfMm: 3, minPieceMm: 300, minJointOffsetMm: 300, minRowWidthMm: 50 }),
   purchase: Object.freeze({ reserveRatio: 0.05 }),
@@ -15,26 +18,49 @@ const CONFIG = Object.freeze({
   }),
   decor: Object.freeze({ variantsMin: 1, variantsMax: 10, labelPrefix: "W" }),
   picking: Object.freeze({ mixPacksMin: 2, mixPacksMax: 5 }),
-  defaults: Object.freeze({ pattern: "p30_70_110", startEdge: "bottom", picking: "sequential", mixPacks: 3, variants: 10, colorBy: "variant" }),
+  defaults: Object.freeze({ pattern: "p30_70_110", startEdge: "top", picking: "sequential", mixPacks: 3, variants: 10, colorBy: "variant" }),
   print: Object.freeze({ layoutPages: 2 }),
-  ids: Object.freeze({ frontPartSuffix: "a", backPartSuffix: "b", packPrefix: "P", numberDigits: 2 }),
+  ids: Object.freeze({ pieceSuffix: Object.freeze({ W: "a", P: "b" }), packPrefix: "P", numberDigits: 2 }),   // kawałek a = z krótką krawędzią W, b = z krótką krawędzią P
   draw: Object.freeze({
     marginMm: 520, wallStrokeMm: 40, labelFontMm: 120, rowNoFontMm: 70, idFontMm: 58, variantFontMm: 56,
     minLenForIdMm: 450, minLenForVariantMm: 120, variantInsetMm: 95,
-    lockStrokeMm: 10, grooveDash: "30 22", cutStrokeMm: 14, cutDash: "40 25",
-    lockInsetMm: 22, triangleHalfMm: 32, triangleDepthMm: 38, highlightStrokeMm: 34, conflictStrokeMm: 12,
+    edgeStrokeMm: 10, grooveDash: "30 22", cutStrokeMm: 14, cutDash: "40 25",
+    edgeInsetMm: 22, triangleHalfMm: 32, triangleDepthMm: 38, highlightStrokeMm: 34, conflictStrokeMm: 12,
     packColors: Object.freeze(["#e6cda6", "#d4b285", "#ecd9ba", "#c9a678"]),
     variantColors: Object.freeze(["#f4c7a1", "#c9e4b4", "#b9d7f0", "#f3e19a", "#e0c3ec", "#a9e0d8", "#f6b7b7", "#d9d2b6", "#c7c9f2", "#f8d3e6"]),
     offcutTint: "#ffffff66",
-    lockColor: "#5b3a1e", cutColor: "#c62828", highlightColor: "#1e6fd9", conflictColor: "#d50000",
+    edgeColor: "#5b3a1e", cutColor: "#c62828", highlightColor: "#1e6fd9", conflictColor: "#d50000",
     wallColor: "#1f2430", textColor: "#3a2a18", labelColor: "#6b7280"
   })
+});
+
+/* ============================================================
+ * Edge – krótka krawędź panela: "W" (wpust, półka) albo "P" (pióro)
+ * ============================================================ */
+const Edge = Object.freeze({ W: "W", P: "P", other: (e) => (e === "W" ? "P" : "W") });
+
+/* ============================================================
+ * Walls – nazwy ścian i role START/META (role wyliczane ze strony startu)
+ * ============================================================ */
+const Walls = Object.freeze({
+  OPPOSITE_SIDE: Object.freeze({ top: "bottom", bottom: "top", left: "right", right: "left" }),
+  nameOf: (cfg, side) => cfg.room.walls[cfg.room.planSides[side]],
+  /** startSide – strona planu ("top" | "bottom"), przy której zaczyna się każdy rząd */
+  roles(cfg, startSide) {
+    const metaSide = Walls.OPPOSITE_SIDE[startSide], N = cfg.room.roleNames;
+    const role = (side, roleName) => {
+      const name = Walls.nameOf(cfg, side);
+      return Object.freeze({ side, name, role: roleName, label: `${name} (${roleName})` });
+    };
+    return Object.freeze({ start: role(startSide, N.start), meta: role(metaSide, N.meta) });
+  }
 });
 
 /* ============================================================
  * Format – prezentacja liczb
  * ============================================================ */
 const Format = Object.freeze({
+  mm: (mm) => `${mm}\u00a0mm`,   // twarda spacja: liczba nie odrywa się od jednostki
   cm: (mm) => (mm / 10).toFixed(1).replace(".", ",") + " cm",
   m: (mm) => (mm / 1000).toFixed(3).replace(".", ",") + " m",
   pct: (ratio) => (ratio * 100).toFixed(1).replace(".", ",") + "%",
@@ -155,60 +181,57 @@ class MixedPackSource extends PanelSourceBase {
 }
 
 /* ============================================================
- * PieceAllocator – przydział sztuk i ścinków (zna tylko IPanelSource)
+ * PieceAllocator – przydział sztuk i odłożonych reszt (zna tylko IPanelSource)
  * ============================================================ */
 const PieceAllocator = Object.freeze({
   allocate(rowPlan, panelSource, cfg) {
     const { kerfMm, minPieceMm } = cfg.cutting;
     const P = cfg.panel.lengthMm;
-    const { frontPartSuffix: A, backPartSuffix: B } = cfg.ids;
-    const offcuts = [];
+    const suffix = cfg.ids.pieceSuffix;
+    const gapText = Format.mm(cfg.expansionGapMm);
+    const offcuts = [];   // odłożone reszty
     const pieces = [];
-    const takeOffcut = (lock, lenMm) => {
-      const c = offcuts.filter((o) => o.lock === lock && o.lenMm >= lenMm).sort((x, y) => x.lenMm - y.lenMm);
+    const takeOffcut = (edge, lenMm) => {
+      const c = offcuts.filter((o) => o.edge === edge && o.lenMm >= lenMm).sort((x, y) => x.lenMm - y.lenMm);
       if (!c.length) return null;
       offcuts.splice(offcuts.indexOf(c[0]), 1);
       return c[0];
     };
-    const storeOrDiscard = (id, lenMm, lock, panel) => {
-      if (lenMm >= minPieceMm) { offcuts.push({ id, lenMm, lock, pack: panel.pack, variant: panel.variant }); return `odłóż resztę ${id} (${Format.cm(lenMm)})`; }
+    const storeOrDiscard = (id, lenMm, edge, panel) => {
+      if (lenMm >= minPieceMm) { offcuts.push({ id, lenMm, edge, pack: panel.pack, variant: panel.variant }); return `odłóż resztę ${id} (${Format.cm(lenMm)})`; }
       return `reszta ${Format.cm(Math.max(lenMm, 0))} – odpad`;
     };
     for (const row of rowPlan.rows) {
       for (const seg of row.segments) {
-        const needLock = seg.role === "start" ? "front" : "back";
+        const needEdge = seg.role === "start" ? Edge.W : Edge.P;   // kawałek początkowy = kawałek a, końcowy = kawałek b
         let id, source, pack, variant, text, cut = null;
         if (seg.role === "full") {
           const p = panelSource.next();
           ({ id, pack, variant } = p); source = "pack";
           text = `Weź ${p.id} z paczki ${p.pack} – cały panel.`;
         } else {
-          const own = needLock === "front" ? A : B, other = needLock === "front" ? B : A;
-          const otherLock = needLock === "front" ? "back" : "front";
-          const o = takeOffcut(needLock, seg.lenMm);
+          const otherEdge = Edge.other(needEdge);
+          const o = takeOffcut(needEdge, seg.lenMm);
           if (o) {
             ({ id, pack, variant } = o); source = "offcut";
             const rest = Math.max(o.lenMm - seg.lenMm - kerfMm, 0);
-            cut = { kind: "offcut", sourceId: o.id, sourceLenMm: o.lenMm, keepLock: needLock, usedLenMm: seg.lenMm, restLenMm: rest, restStored: false };
-            text = `Weź z odłożonych ścinek ${o.id} (${Format.cm(o.lenMm)}) i skróć do ${Format.cm(seg.lenMm)}; reszta ${Format.cm(rest)} – odpad.`;
+            cut = { kind: "offcut", sourceId: o.id, sourceLenMm: o.lenMm, keepEdge: needEdge, usedLenMm: seg.lenMm, restLenMm: rest, restStored: false };
+            text = `Weź odłożoną resztę ${o.id} (${Format.cm(o.lenMm)}) i utnij ${Format.cm(seg.lenMm)} od strony krawędzi ${needEdge}; reszta ${Format.cm(rest)} – odpad.`;
           } else {
             const p = panelSource.next();
-            pack = p.pack; variant = p.variant; source = "cut"; id = p.id + own;
-            const side = needLock === "front" ? "przedniego" : "tylnego";
+            pack = p.pack; variant = p.variant; source = "cut"; id = p.id + suffix[needEdge];
             const restLenMm = P - seg.lenMm - kerfMm;
-            cut = { kind: "new", sourceId: p.id, sourceLenMm: P, keepLock: needLock, usedLenMm: seg.lenMm,
-                    restId: p.id + other, restLenMm, restStored: restLenMm >= minPieceMm };
-            const restNote = storeOrDiscard(p.id + other, restLenMm, otherLock, p);
-            text = `Weź ${p.id} z paczki ${p.pack}: utnij ${Format.cm(seg.lenMm)} od strony zamka ${side} → ${id}; ${restNote}.`;
+            cut = { kind: "new", sourceId: p.id, sourceLenMm: P, keepEdge: needEdge, usedLenMm: seg.lenMm,
+                    restId: p.id + suffix[otherEdge], restLenMm, restStored: restLenMm >= minPieceMm };
+            const restNote = storeOrDiscard(p.id + suffix[otherEdge], restLenMm, otherEdge, p);
+            text = `Weź ${p.id} z paczki ${p.pack}: utnij ${Format.cm(seg.lenMm)} od strony krawędzi ${needEdge} → kawałek ${id}; ${restNote}.`;
           }
-          if (seg.role === "end") text += " Długość sprawdź miarką na miejscu (z dylatacją).";
+          if (seg.role === "end") text += ` Długość sprawdź miarką na miejscu (ze szczeliną dylatacyjną ${gapText}).`;
         }
-        if (row.isFirst) text += " Odetnij pióro od strony ściany.";
         if (row.ripped) text += ` Przetnij wzdłuż na szerokość ${Format.cm(row.widthMm)}.`;
         pieces.push({ step: pieces.length, row, role: seg.role, id, pack, variant, source, cut,
           lenMm: seg.lenMm, offsetMm: seg.offsetMm, widthMm: row.widthMm,
-          cutBack: seg.role === "start", cutFront: seg.role === "end",
-          cutRight: row.isFirst, cutLeft: row.ripped, text });
+          cutShortP: seg.role === "start", cutShortW: seg.role === "end", cutLongW: row.ripped, text });
       }
     }
     return Object.freeze({ pieces, panelsUsed: panelSource.count(), packsOpened: panelSource.packsOpened(), leftoverOffcuts: offcuts });

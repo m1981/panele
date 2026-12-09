@@ -80,9 +80,11 @@ Kształt krawędzi potwierdzony przez użytkownika z pamięci (10.12.2026); przy
 
 ## Zmiany do wprowadzenia w kodzie po zatwierdzeniu słownika
 
-1. „zamek przedni ◀” → „krawędź W” (symbol ◀ zostaje), „zamek tylny ▮” → „krawędź P”.
-2. Szczelina 10 mm → 12 mm (`CONFIG.expansionGapMm`), wszystkie teksty z wartości w `CONFIG`.
-3. Usunąć odcinanie pióra w rzędzie 1 (instrukcja go nie przewiduje).
-4. „PRAWA ściana” → „ściana rzędu 1”.
-5. **Odwrócić kierunek układania:** START przy TARAS, META przy KUCHNI (w planerze to wariant „start od górnej ściany”; w animacji układanie od lewej do prawej). Długości kawałków się nie zmieniają, tylko strona.
-6. W `CONFIG.room.wallLabels` rozdzielić nazwy ścian (TARAS, KUCHNIA) od ról (START, META).
+Status: punkty 1–6 wykonane (10.12.2026).
+
+1. ✔ „zamek przedni ◀” → „krawędź W” (symbol ◀ zostaje), „zamek tylny ▮” → „krawędź P”.
+2. ✔ Szczelina 10 mm → 12 mm (`CONFIG.expansionGapMm`), wszystkie teksty z wartości w `CONFIG`.
+3. ✔ Usunąć odcinanie pióra w rzędzie 1 (instrukcja go nie przewiduje).
+4. ✔ „PRAWA ściana” → „ściana rzędu 1”.
+5. ✔ **Odwrócić kierunek układania:** START przy TARAS, META przy KUCHNI (w planerze to wariant „start od górnej ściany”; w animacji układanie od lewej do prawej). Długości kawałków się nie zmieniają, tylko strona.
+6. ✔ W `CONFIG.room.wallLabels` rozdzielić nazwy ścian (TARAS, KUCHNIA) od ról (START, META).
