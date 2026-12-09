@@ -1,6 +1,6 @@
 # Słownik domeny – układanie paneli w salonie
 
-Jedno znaczenie na jeden termin. Ten słownik obowiązuje w rozmowie, w `src/core.js`, w planerze i w animacji.
+**Źródło prawdy dla pojęć.** Jedno znaczenie na jeden termin. Liczby żyją w `CONFIG` (`src/core.js`), nazwy i znaczenia – tutaj. Ten słownik obowiązuje w rozmowie, w `src/core.js`, w planerze i w animacji.
 Gdy termin w kodzie lub w interfejsie różni się od kanonicznego, kolumna **Alias (do wycofania)** mówi, co zamienić.
 
 Źródła: instrukcja z paczki (rys. 12–17), opis Kronospan dla zamków Twin Clic i 1clic 2go, ustalenia z rozmowy.
@@ -59,9 +59,9 @@ Kształt krawędzi potwierdzony przez użytkownika z pamięci (10.12.2026); przy
 |---|---|---|
 | **ściana rzędu 1** | Prawa ściana długa (6,577 m). Stoisz twarzą do niej. | PRAWA ściana |
 | **TARAS** | Ściana krótka od strony tarasu (na planie górna). Patrząc na ścianę rzędu 1 – po lewej. | górna ściana |
-| **ściana DOLNA** | Druga ściana krótka (na planie dolna). Patrząc na ścianę rzędu 1 – po prawej. Nazwa do ustalenia. | – |
+| **KUCHNIA** | Druga ściana krótka, od strony kuchni (na planie dolna). Patrząc na ścianę rzędu 1 – po prawej. | dolna ściana, DOLNA |
 | **START** | Rola, nie nazwa ściany: ściana krótka, przy której zaczynasz każdy rząd. Z budowy panela: START = TARAS. | – |
-| **META** | Rola: ściana krótka, przy której kończysz każdy rząd. Z budowy panela: META = ściana DOLNA. | – |
+| **META** | Rola: ściana krótka, przy której kończysz każdy rząd. Z budowy panela: META = KUCHNIA. | – |
 | **rząd** | Panele w jednej linii od START do META. Numeracja od ściany rzędu 1. | – |
 | **wzór przesunięć** | Długości kawałków początkowych powtarzane co 3 rzędy: A 30 cm, B 70 cm, C 110 cm. | – |
 | **szczelina dylatacyjna** | Odstęp od każdej ściany: 12 mm (instrukcja: 12–15 mm), mierzony do końca pióra. | dylatacja |
@@ -84,5 +84,5 @@ Kształt krawędzi potwierdzony przez użytkownika z pamięci (10.12.2026); przy
 2. Szczelina 10 mm → 12 mm (`CONFIG.expansionGapMm`), wszystkie teksty z wartości w `CONFIG`.
 3. Usunąć odcinanie pióra w rzędzie 1 (instrukcja go nie przewiduje).
 4. „PRAWA ściana” → „ściana rzędu 1”.
-5. **Odwrócić kierunek układania:** START przy TARAS, META przy ścianie DOLNEJ (w planerze to wariant „start od górnej ściany”; w animacji układanie od lewej do prawej). Długości kawałków się nie zmieniają, tylko strona.
-6. W `CONFIG.room.wallLabels` rozdzielić nazwy ścian (TARAS, DOLNA) od ról (START, META).
+5. **Odwrócić kierunek układania:** START przy TARAS, META przy KUCHNI (w planerze to wariant „start od górnej ściany”; w animacji układanie od lewej do prawej). Długości kawałków się nie zmieniają, tylko strona.
+6. W `CONFIG.room.wallLabels` rozdzielić nazwy ścian (TARAS, KUCHNIA) od ról (START, META).
