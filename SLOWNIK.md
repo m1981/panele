@@ -4,7 +4,7 @@ Jedno znaczenie na jeden termin. Ten słownik obowiązuje w rozmowie, w `src/cor
 Gdy termin w kodzie lub w interfejsie różni się od kanonicznego, kolumna **Alias (do wycofania)** mówi, co zamienić.
 
 Źródła: instrukcja z paczki (rys. 12–17), opis Kronospan dla zamków Twin Clic i 1clic 2go, ustalenia z rozmowy.
-Status **[potwierdź na panelu]** oznacza, że opis kształtu trzeba sprawdzić na prawdziwym panelu przed zatwierdzeniem.
+Kształt krawędzi potwierdzony przez użytkownika z pamięci (10.12.2026); przy pierwszej paczce sprawdzić na panelu.
 
 ---
 
@@ -17,14 +17,16 @@ Status **[potwierdź na panelu]** oznacza, że opis kształtu trzeba sprawdzić 
 | **spód** | Strona przeciwna do dekoru. Tu rysujesz ołówkiem znaczniki. | – | underside | – |
 | **krawędź długa** | Jeden z dwóch boków o długości 1285 mm. | – | longitudinal edge | długi bok |
 | **krawędź krótka** | Jeden z dwóch boków o długości 192 mm. | – | short (facing) edge | krótki bok, koniec, czoło |
-| **krawędź P (pióra)** | Krawędź z wystającym piórem. Panel ma dwie: jedną długą i jedną krótką. Od spodu widać podcięcie – złącze „widoczne z dołu”. **[potwierdź na panelu]** | długa: czarna ciągła; krótka: ▮ | tongue side, tongue-spring side | zamek tylny |
-| **krawędź W (wpustu)** | Krawędź z wpustem i wysuniętą dolną wargą. Panel ma dwie: jedną długą i jedną krótką. Z góry widać wargę wystającą poza dekor – złącze „widoczne z góry”. **[potwierdź na panelu]** | długa: czarna kropkowana; krótka: ▮◀ | groove side, groove profile | zamek przedni |
+| **krawędź P (pióra)** | Krawędź z wystającym piórem. Panel ma dwie: jedną długą i jedną krótką. Z góry widać pióro, półki brak – złącze „widoczne z dołu”. | długa: czarna ciągła; krótka: ▮ | tongue side, tongue-spring side | zamek tylny |
+| **krawędź W (wpustu)** | Krawędź z wpustem i wysuniętą dolną wargą. Panel ma dwie: jedną długą i jedną krótką. Z góry widać półkę (jasny pasek HDF poza dekorem) – złącze „widoczne z góry”. | długa: czarna kropkowana; krótka: ▮◀ | groove side, groove profile | zamek przedni |
 | **pióro** | Wystający element krawędzi P, wchodzący we wpust. | – | tongue | wypust |
 | **wpust** | Rowek krawędzi W, przyjmujący pióro. | – | groove | rowek |
-| **warga (dolna)** | Dolna część wpustu, wysunięta poza dekor. Na niej opiera się pióro kolejnego panela. | – | groove cheek, lower lip | półka |
+| **półka** | Dolna warga wpustu, wysunięta poza dekor; widać ją z góry. Na niej opiera się pióro kolejnego panela. | – | groove cheek, lower lip | warga |
 | **krawędź cięta** | Krawędź powstała po cięciu, bez złącza. Zawsze idzie do ściany, pod klin. | czerwona przerywana | cut edge | – |
 
-**Zasada orientacji (z instrukcji):** krawędź P długa patrzy na ścianę rzędu 1, krawędź W krótka patrzy na TARAS (w stronę układania). Panelu przy układaniu nie obracasz. Obrót o 180° służy tylko do odmierzenia ostatniego kawałka w rzędzie.
+**Budowa panela (stała):** gdy panel leży dekorem do góry, a długa krawędź P jest daleko od Ciebie, krótka krawędź W (z półką) jest po PRAWEJ, krótka krawędź P po lewej.
+
+**Zasada orientacji:** długa krawędź P patrzy na ścianę rzędu 1 (instrukcja producenta). Z budowy panela wynika wtedy kierunek układania: od lewej do prawej, patrząc na ścianę rzędu 1 – każdy kolejny panel wpinasz krawędzią P w krótką krawędź W poprzedniego. Panelu przy układaniu nie obracasz. Obrót o 180° służy tylko do odmierzenia kawałka końcowego.
 
 ## 2. Złącze i łączenie
 
@@ -43,9 +45,9 @@ Status **[potwierdź na panelu]** oznacza, że opis kształtu trzeba sprawdzić 
 |---|---|---|---|
 | **kawałek** | Część panela po cięciu poprzecznym. | – | ścinek (gdy idzie do podłogi) |
 | **kawałek a** | Część panela z krawędzią W krótką. Zaczyna rząd przy ścianie START. | `P1-01a` | część przednia |
-| **kawałek b** | Część panela z krawędzią P krótką. Kończy rząd przy TARAS. | `P1-01b` | część tylna |
+| **kawałek b** | Część panela z krawędzią P krótką. Kończy rząd przy META. | `P1-01b` | część tylna |
 | **kawałek początkowy** | Pierwszy kawałek rzędu przy START; długość z wzoru 30 / 70 / 110 cm. | – | start |
-| **kawałek końcowy** | Ostatni kawałek rzędu przy TARAS; długość z planu, sprawdzana na miejscu. | – | koniec |
+| **kawałek końcowy** | Ostatni kawałek rzędu przy META; długość z planu, sprawdzana na miejscu. | – | koniec |
 | **reszta** | To, co zostaje z panela po odcięciu kawałka. ≥ 30 cm → **odłożona**, < 30 cm → **odpad**. | ODŁÓŻ / ODPAD | ścinek |
 | **„0”** | Krawędź ze złączem, od której przykładasz miarę. | 0 ├──┤ ✂ | – |
 | **cięcie poprzeczne** | Cięcie w poprzek panela (gilotyną, dekorem do góry). | ✂ | cięcie na długość |
@@ -56,9 +58,11 @@ Status **[potwierdź na panelu]** oznacza, że opis kształtu trzeba sprawdzić 
 | Termin kanoniczny | Definicja | Alias |
 |---|---|---|
 | **ściana rzędu 1** | Prawa ściana długa (6,577 m). Stoisz twarzą do niej. | PRAWA ściana |
-| **START** | Dolna ściana krótka. Każdy rząd zaczynasz przy niej. | dolna ściana |
-| **TARAS** | Górna ściana krótka, od strony tarasu. Tu kończy się każdy rząd. | górna ściana |
-| **rząd** | Panele w jednej linii od START do TARAS. Numeracja od ściany rzędu 1. | – |
+| **TARAS** | Ściana krótka od strony tarasu (na planie górna). Patrząc na ścianę rzędu 1 – po lewej. | górna ściana |
+| **ściana DOLNA** | Druga ściana krótka (na planie dolna). Patrząc na ścianę rzędu 1 – po prawej. Nazwa do ustalenia. | – |
+| **START** | Rola, nie nazwa ściany: ściana krótka, przy której zaczynasz każdy rząd. Z budowy panela: START = TARAS. | – |
+| **META** | Rola: ściana krótka, przy której kończysz każdy rząd. Z budowy panela: META = ściana DOLNA. | – |
+| **rząd** | Panele w jednej linii od START do META. Numeracja od ściany rzędu 1. | – |
 | **wzór przesunięć** | Długości kawałków początkowych powtarzane co 3 rzędy: A 30 cm, B 70 cm, C 110 cm. | – |
 | **szczelina dylatacyjna** | Odstęp od każdej ściany: 12 mm (instrukcja: 12–15 mm), mierzony do końca pióra. | dylatacja |
 | **klin** | Dystans trzymający szczelinę dylatacyjną w trakcie układania. | dystans |
@@ -80,3 +84,5 @@ Status **[potwierdź na panelu]** oznacza, że opis kształtu trzeba sprawdzić 
 2. Szczelina 10 mm → 12 mm (`CONFIG.expansionGapMm`), wszystkie teksty z wartości w `CONFIG`.
 3. Usunąć odcinanie pióra w rzędzie 1 (instrukcja go nie przewiduje).
 4. „PRAWA ściana” → „ściana rzędu 1”.
+5. **Odwrócić kierunek układania:** START przy TARAS, META przy ścianie DOLNEJ (w planerze to wariant „start od górnej ściany”; w animacji układanie od lewej do prawej). Długości kawałków się nie zmieniają, tylko strona.
+6. W `CONFIG.room.wallLabels` rozdzielić nazwy ścian (TARAS, DOLNA) od ról (START, META).
