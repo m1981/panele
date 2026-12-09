@@ -334,10 +334,10 @@ const VIEW = Object.freeze({
   fonts: Object.freeze({ wall: 12, zone: 11, id: 12, len: 11, variant: 10, cut: 12, rowNo: 11, tag: 11 }),
   minWidthFor: Object.freeze({ id: 42, len: 26, variant: 52 }),
   stroke: Object.freeze({ wall: 3, tongue: 3, groove: 2.2, cut: 2.6, focus: 3, arrow: 2.5, edge: 0.8, dim: 1.2,
-                          lightLock: 1.4, lightCut: 1.6 }),
+                          lightLock: 1.4 }),
   cutDash: "5 3", grooveDash: "0.1 3.2", lightGrooveDash: "0.1 3",
   endLock: Object.freeze({ bar: 5, triangleLen: 9, triangleHalf: 8, lightTriangleLen: 5, lightTriangleHalf: 4 }),
-  dimension: Object.freeze({ offsetY: 10, textGap: 13, tick: 4 }),
+  dimension: Object.freeze({ offsetY: 10, textGap: 14, tick: 4, zeroGap: 3 }),
   tags: Object.freeze({ firstOffsetY: 14, lineGap: 14 }),
   tool: "gilotyna, dekor do góry",
   remeasureToleranceMm: 5,
@@ -410,8 +410,8 @@ const TimelineBuilder = Object.freeze({
       `Porównaj oba krótkie końce pierwszego panela – mają różne zamki. Ten, na który dokłada się kolejny panel (rysunek w ulotce), to zamek przedni ◀. Narysuj ołówkiem strzałkę ◀ na spodzie przy tym końcu. Panel kładziesz ZAWSZE tym końcem w stronę ${W.top}. Odmierzasz po dekorze, od krawędzi dekoru – nie od wystającego zamka.`);
     snap(`Kliny 10 mm: ${W.bottom} i ściana rzędu 1`,
       `Kliny dystansowe 10 mm przy ścianie ${W.bottom}, wzdłuż ściany rzędu 1 i przy ${W.top} (na końcu rzędu).`);
-    snap(`Rząd 1: odetnij pióro z ${row1Panels.length} paneli`,
-      `Panele ${row1Panels.join(", ")}: odetnij pióro z długiego boku (czarna ciągła linia u góry) wyrzynarką – gilotyna tnie tylko w poprzek. Prowadź wzdłuż listwy lub łaty; nierówności zakryje listwa przypodłogowa.`);
+    snap("Rząd 1: pióro odcinasz przy każdym kawałku",
+      `W rzędzie 1 długi bok z piórem (u góry rysunku) idzie do ściany – pióro odcinasz wyrzynarką (gilotyna tnie tylko w poprzek), prowadząc wzdłuż listwy lub łaty; nierówności zakryje listwa przypodłogowa. Odcinasz je dopiero PO przycięciu na długość i tylko z kawałka DO PODŁOGI – resztę (np. ${row1Panels.length ? "P1-01b" : "ścinek"}) użyjesz w rzędzie 2, gdzie pióro jest potrzebne. Odcięte pióro = czerwona przerywana u góry.`);
 
     let prevRow = 0;
     for (const p of pieces) {
@@ -426,7 +426,8 @@ const TimelineBuilder = Object.freeze({
       if (p.role === "full") {
         def(p.id, { lenMm: P, variant: p.variant, front: true, back: true, cutTongue: p.row.isFirst, isNew: true });
         put(p.id, bench);
-        snap(`Weź ${p.id} – nowy, ◀ w stronę ${W.top}`, `Cały panel z paczki ${p.pack}, bez cięcia.`, { focusChunk: p.id });
+        snap(p.row.isFirst ? `Weź ${p.id} – nowy, odetnij pióro` : `Weź ${p.id} – nowy, ◀ w stronę ${W.top}`,
+          p.row.isFirst ? `Cały panel z paczki ${p.pack}, bez cięcia na długość. Odetnij tylko pióro z długiego boku (wyrzynarką).` : `Cały panel z paczki ${p.pack}, bez cięcia.`, { focusChunk: p.id });
         put(p.id, { ...place, placed: true });
         snap(placeShort(p), placeDetail(p), focusOf(p, place));
         continue;
@@ -442,7 +443,7 @@ const TimelineBuilder = Object.freeze({
       const endCheck = p.role === "end"
         ? ` Plan: ${cm(c.usedLenMm)}. Sprawdź na miejscu sposobem z filmu: połóż panel obrócony o 180° obok rzędu, dosunięty do ${W.top} z klinem 10 mm, i zaznacz, gdzie kończy się ostatni panel. Jeśli wyjdzie inaczej niż plan o więcej niż ${V.remeasureToleranceMm} mm – tnij według pomiaru na miejscu. Do podłogi i tak kładziesz go zamkiem ◀ w stronę ${W.top}.`
         : "";
-      const cutOverlay = { cutLine: { x: cutX, fromX: lockEdgeX, label: `${cm(c.usedLenMm)} od ${keepFront ? "◀" : "▮"}` }, focusChunk: c.sourceId };
+      const cutOverlay = { cutLine: { x: cutX, fromX: lockEdgeX, label: cm(c.usedLenMm) }, focusChunk: c.sourceId };
 
       if (c.kind === "new") {
         def(c.sourceId, { lenMm: P, variant: p.variant, front: true, back: true, isNew: true });
@@ -466,7 +467,7 @@ const TimelineBuilder = Object.freeze({
       put(restId, { x: restX, y: bench.y });
       const restTag = c.restStored ? { text: "ODŁÓŻ", color: V.colors.aside } : { text: "ODPAD", color: V.colors.trash };
       snap(`Zostaw ${cm(c.usedLenMm)} (${p.id}) → do podłogi`,
-        `Kawałek z ${Wording.lockName(keepFront)} – ${p.id}, ${cm(c.usedLenMm)} – idzie do podłogi. Reszta ${c.kind === "new" ? c.restId + " " : ""}(${cm(restLen)}) – ${c.restStored ? "odłóż, przyda się w kolejnym rzędzie" : "do odpadu"}.`,
+        `Kawałek z ${Wording.lockName(keepFront)} – ${p.id}, ${cm(c.usedLenMm)} – idzie do podłogi.${p.row.isFirst ? " Teraz odetnij z niego pióro (tylko z tego kawałka)." : ""} Reszta ${c.kind === "new" ? c.restId + " " : ""}(${cm(restLen)}) – ${c.restStored ? "odłóż, przyda się w kolejnym rzędzie" : "do odpadu"}.`,
         { focusChunk: usedId, tags: [{ id: usedId, text: "DO PODŁOGI", color: V.colors.keep }, { id: restId, ...restTag }] });
       put(usedId, { ...place, placed: true });
       put(restId, c.restStored ? asidePos(restId) : wastePos());
@@ -490,7 +491,7 @@ const StageRenderer = Object.freeze({
     const line = (x1, y1, x2, y2, color, width, dash) =>
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}" stroke-linecap="round"` : ""}/>`;
     const heavyCut = (x1, y1, x2, y2) => line(x1, y1, x2, y2, d.cutColor, S.cut, V.cutDash);
-    const lightCut = (x1, y1, x2, y2) => line(x1, y1, x2, y2, d.cutColor, S.lightCut, V.cutDash);
+    const lightCut = heavyCut;   // krawędź cięta wygląda tak samo na stole i w podłodze
 
     const heavy = [], light = [];
     heavy.push(c.cutTongue ? heavyCut(0, 0, w, 0) : line(0, S.tongue / 2, w, S.tongue / 2, C.lock, S.tongue));
@@ -547,7 +548,9 @@ const StageRenderer = Object.freeze({
       o.push(`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${d.cutColor}" stroke-width="${S.cut * 1.3}" stroke-dasharray="${V.cutDash}"/>`);
       o.push(`<line x1="${fromX}" y1="${yd}" x2="${x}" y2="${yd}" stroke="${C.lock}" stroke-width="${S.dim}"/>`);
       for (const tx of [fromX, x]) o.push(`<line x1="${tx}" y1="${yd - D.tick}" x2="${tx}" y2="${yd + D.tick}" stroke="${C.lock}" stroke-width="${S.dim}"/>`);
-      o.push(`<text x="${Math.min(fromX, x)}" y="${yd + D.textGap}" font-size="${F.cut}" font-weight="800" fill="${d.cutColor}">✂ ${label}</text>`);
+      const zeroRight = fromX > x;
+      o.push(`<text x="${fromX + (zeroRight ? D.zeroGap : -D.zeroGap)}" y="${yd + F.cut / 3}" text-anchor="${zeroRight ? "start" : "end"}" font-size="${F.cut}" font-weight="800" fill="${C.lock}">0</text>`);
+      o.push(`<text x="${(fromX + x) / 2}" y="${yd + D.textGap}" text-anchor="middle" font-size="${F.cut}" font-weight="800" fill="${d.cutColor}">✂ ${label}</text>`);
     }
     if (ov.tags) {
       ov.tags.forEach((t, i) => {
@@ -593,7 +596,8 @@ const Player = (() => {
       `<div class="lg"><b>▮◀</b> czarna krawędź z trójkątem – zamek przedni, zawsze w stronę ${W.top}</div>`,
       `<div class="lg"><b>▮</b> czarna krawędź bez trójkąta – zamek tylny, łączy się z poprzednim</div>`,
       `<div class="lg"><b>━</b> czarna ciągła (długi bok) – pióro · <b>┈</b> kropki – wpust</div>`,
-      `<div class="lg"><span style="color:${d.cutColor}"><b>- - -</b></span> czerwona przerywana – krawędź cięta</div>`,
+      `<div class="lg"><span style="color:${d.cutColor}"><b>- - -</b></span> czerwona przerywana – krawędź cięta (też odcięte pióro w rzędzie 1)</div>`,
+      `<div class="lg"><b>0 ├──┤ ✂</b> miarę przykładasz przy „0” (krawędź z zamkiem), tniesz przy ✂</div>`,
       `<div class="lg">„nowy” – cały panel z paczki · W1…W10 – wzór dekoru</div>`,
       `<div class="lg"><span style="color:${C.focus}">▭</span> co bierzesz / gdzie kładziesz · w podłodze zamki są szare</div>`,
       `<div class="lg">Widok schematyczny: długość ściśnięta, szerokość powiększona.</div>`
