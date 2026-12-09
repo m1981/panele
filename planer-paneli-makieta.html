@@ -156,7 +156,8 @@
  * SSOT – jedyne źródło liczb i ustawień
  * ============================================================ */
 const CONFIG = Object.freeze({
-  room: Object.freeze({ name: "Salon", lengthMm: 6577, widthMm: 5727 }),
+  room: Object.freeze({ name: "Salon", lengthMm: 6577, widthMm: 5727,
+    wallLabels: Object.freeze({ top: "TARAS", bottom: "START", right: "PRAWA ściana", left: "LEWA ściana" }) }),
   expansionGapMm: 10,
   panel: Object.freeze({ name: "Kronoplus Dąb Paryski 7 mm AC4", lengthMm: 1285, widthMm: 192, perPack: 10 }),
   cutting: Object.freeze({ kerfMm: 3, minPieceMm: 300, minJointOffsetMm: 300, minRowWidthMm: 50 }),
@@ -522,7 +523,7 @@ const SvgRenderer = Object.freeze({
       out.push(`<text x="${rowRight(row.index) - row.widthMm / 2}" y="${rowNoY}" text-anchor="middle" font-size="${d.rowNoFontMm}" fill="${d.labelColor}">${row.number}</text>`);
     });
     const start = "START każdego rzędu";
-    const topText = `GÓRNA krótka ściana${fromBottom ? "" : " · ▼ " + start}`;
+    const topText = `GÓRNA krótka ściana · ${cfg.room.wallLabels.top}${fromBottom ? "" : " · ▼ " + start}`;
     const bottomText = `DOLNA krótka ściana${fromBottom ? " · ▲ " + start : ""}`;
     const label = (x, y, text, rot = 0) => `<text transform="translate(${x},${y}) rotate(${rot})" text-anchor="middle" font-size="${d.labelFontMm}" fill="${d.wallColor}" font-weight="700">${text}</text>`;
     out.push(label(cxView, M - d.labelFontMm * 1.6, options.pageLabel ? `${options.pageLabel} · ${topText}` : `${topText} · ${Format.m(W)}`));

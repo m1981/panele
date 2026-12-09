@@ -262,7 +262,7 @@ const SvgRenderer = Object.freeze({
       out.push(`<text x="${rowRight(row.index) - row.widthMm / 2}" y="${rowNoY}" text-anchor="middle" font-size="${d.rowNoFontMm}" fill="${d.labelColor}">${row.number}</text>`);
     });
     const start = "START każdego rzędu";
-    const topText = `GÓRNA krótka ściana${fromBottom ? "" : " · ▼ " + start}`;
+    const topText = `GÓRNA krótka ściana · ${cfg.room.wallLabels.top}${fromBottom ? "" : " · ▼ " + start}`;
     const bottomText = `DOLNA krótka ściana${fromBottom ? " · ▲ " + start : ""}`;
     const label = (x, y, text, rot = 0) => `<text transform="translate(${x},${y}) rotate(${rot})" text-anchor="middle" font-size="${d.labelFontMm}" fill="${d.wallColor}" font-weight="700">${text}</text>`;
     out.push(label(cxView, M - d.labelFontMm * 1.6, options.pageLabel ? `${options.pageLabel} · ${topText}` : `${topText} · ${Format.m(W)}`));

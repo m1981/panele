@@ -2,7 +2,8 @@
  * SSOT – jedyne źródło liczb i ustawień
  * ============================================================ */
 const CONFIG = Object.freeze({
-  room: Object.freeze({ name: "Salon", lengthMm: 6577, widthMm: 5727 }),
+  room: Object.freeze({ name: "Salon", lengthMm: 6577, widthMm: 5727,
+    wallLabels: Object.freeze({ top: "TARAS", bottom: "START", right: "PRAWA ściana", left: "LEWA ściana" }) }),
   expansionGapMm: 10,
   panel: Object.freeze({ name: "Kronoplus Dąb Paryski 7 mm AC4", lengthMm: 1285, widthMm: 192, perPack: 10 }),
   cutting: Object.freeze({ kerfMm: 3, minPieceMm: 300, minJointOffsetMm: 300, minRowWidthMm: 50 }),
