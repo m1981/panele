@@ -330,7 +330,7 @@ const PieceAllocator = Object.freeze({
     for (const row of rowPlan.rows) {
       for (const seg of row.segments) {
         const needLock = seg.role === "start" ? "front" : "back";
-        let id, source, pack, variant, text;
+        let id, source, pack, variant, text, cut = null;
         if (seg.role === "full") {
           const p = panelSource.next();
           ({ id, pack, variant } = p); source = "pack";
@@ -342,19 +342,23 @@ const PieceAllocator = Object.freeze({
           if (o) {
             ({ id, pack, variant } = o); source = "offcut";
             const rest = Math.max(o.lenMm - seg.lenMm - kerfMm, 0);
+            cut = { kind: "offcut", sourceId: o.id, sourceLenMm: o.lenMm, keepLock: needLock, usedLenMm: seg.lenMm, restLenMm: rest, restStored: false };
             text = `Weź z odłożonych ścinek ${o.id} (${Format.cm(o.lenMm)}) i skróć do ${Format.cm(seg.lenMm)}; reszta ${Format.cm(rest)} – odpad.`;
           } else {
             const p = panelSource.next();
             pack = p.pack; variant = p.variant; source = "cut"; id = p.id + own;
             const side = needLock === "front" ? "przedniego" : "tylnego";
-            const restNote = storeOrDiscard(p.id + other, P - seg.lenMm - kerfMm, otherLock, p);
+            const restLenMm = P - seg.lenMm - kerfMm;
+            cut = { kind: "new", sourceId: p.id, sourceLenMm: P, keepLock: needLock, usedLenMm: seg.lenMm,
+                    restId: p.id + other, restLenMm, restStored: restLenMm >= minPieceMm };
+            const restNote = storeOrDiscard(p.id + other, restLenMm, otherLock, p);
             text = `Weź ${p.id} z paczki ${p.pack}: utnij ${Format.cm(seg.lenMm)} od strony zamka ${side} → ${id}; ${restNote}.`;
           }
           if (seg.role === "end") text += " Długość sprawdź miarką na miejscu (z dylatacją).";
         }
         if (row.isFirst) text += " Odetnij pióro od strony ściany.";
         if (row.ripped) text += ` Przetnij wzdłuż na szerokość ${Format.cm(row.widthMm)}.`;
-        pieces.push({ step: pieces.length, row, role: seg.role, id, pack, variant, source,
+        pieces.push({ step: pieces.length, row, role: seg.role, id, pack, variant, source, cut,
           lenMm: seg.lenMm, offsetMm: seg.offsetMm, widthMm: row.widthMm,
           cutBack: seg.role === "start", cutFront: seg.role === "end",
           cutRight: row.isFirst, cutLeft: row.ripped, text });
@@ -407,6 +411,8 @@ function buildLayoutPlan(cfg, settings) {
   const conflicts = ConflictDetector.detect(allocation.pieces, rowPlan.rows.length);
   return Object.freeze({ cfg, settings, strategy, variantModel, rowPlan, packsToBuy, conflicts, ...allocation });
 }
+
+
 
 /* ============================================================
  * Color policy – kolor sztuki wg wybranego kryterium
