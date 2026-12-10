@@ -8,7 +8,8 @@ const CONFIG = Object.freeze({
     planSides: Object.freeze({ top: "terrace", bottom: "kitchen", right: "row1", left: "opposite" }),   // która ściana leży na której stronie planu
     roleNames: Object.freeze({ start: "START", meta: "META" }) }),
   expansionGapMm: 12,
-  panel: Object.freeze({ name: "Kronoplus Dąb Paryski 7 mm AC4", lengthMm: 1285, widthMm: 192, perPack: 10 }),
+  panel: Object.freeze({ name: "Kronoplus Dąb Paryski 7 mm AC4", lengthMm: 1285, widthMm: 192, perPack: 10,
+    tongueMm: 15 }),   // pióro zmierzone przez użytkownika
   cutting: Object.freeze({ kerfMm: 3, minPieceMm: 300, minJointOffsetMm: 300, minRowWidthMm: 50 }),
   purchase: Object.freeze({ reserveRatio: 0.05 }),
   patterns: Object.freeze({

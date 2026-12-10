@@ -19,7 +19,7 @@ Kształt krawędzi potwierdzony przez użytkownika z pamięci (10.12.2026); przy
 | **krawędź krótka** | Jeden z dwóch boków o długości 192 mm. | – | short (facing) edge | krótki bok, koniec, czoło |
 | **krawędź P (pióra)** | Krawędź z wystającym piórem. Panel ma dwie: jedną długą i jedną krótką. Z góry widać pióro, półki brak – złącze „widoczne z dołu”. | długa: czarna ciągła; krótka: ▮ | tongue side, tongue-spring side | zamek tylny |
 | **krawędź W (wpustu)** | Krawędź z wpustem i wysuniętą dolną wargą. Panel ma dwie: jedną długą i jedną krótką. Z góry widać półkę (jasny pasek HDF poza dekorem) – złącze „widoczne z góry”. | długa: czarna kropkowana; krótka: ▮◀ | groove side, groove profile | zamek przedni |
-| **pióro** | Wystający element krawędzi P, wchodzący we wpust. | – | tongue | wypust |
+| **pióro** | Wystający element krawędzi P, wchodzący we wpust. U tego panela wystaje 15 mm (pomiar użytkownika). | – | tongue | wypust |
 | **wpust** | Rowek krawędzi W, przyjmujący pióro. | – | groove | rowek |
 | **półka** | Dolna warga wpustu, wysunięta poza dekor; widać ją z góry. Na niej opiera się pióro kolejnego panela. | – | groove cheek, lower lip | warga |
 | **krawędź cięta** | Krawędź powstała po cięciu, bez złącza. Zawsze idzie do ściany, pod klin. | czerwona przerywana | cut edge | – |

@@ -399,19 +399,15 @@ const App = (() => {
     const c = CONFIG;
     el("subtitle").textContent = `${Format.m(c.room.lengthMm)} × ${Format.m(c.room.widthMm)} · ${c.panel.name} (${c.panel.lengthMm}×${c.panel.widthMm} mm, ${c.panel.perPack} szt./paczka) · szczelina dylatacyjna ${Format.mm(c.expansionGapMm)}`;
     el("pattern").innerHTML = Object.entries(c.patterns).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join("");
-    el("startEdgeOptions").innerHTML = ["top", "bottom"].map((side) => {
-      const r = Walls.roles(c, side);
-      return `<label><input type="radio" name="startEdge" value="${side}"> ${r.start.role}: ${r.start.name} → ${r.meta.role}: ${r.meta.name}</label>`;
-    }).join("");
+    const r = Walls.roles(c, settings.startEdge);
+    el("startEdgeOptions").innerHTML = `<div>${r.start.role}: <b>${r.start.name}</b> → ${r.meta.role}: <b>${r.meta.name}</b></div><div class="hint">Wynika z budowy panela (SLOWNIK.md), nie do zmiany.</div>`;
     el("pattern").value = settings.pattern;
     el("colorBy").value = settings.colorBy;
-    document.querySelector(`input[name=startEdge][value=${settings.startEdge}]`).checked = true;
     document.querySelector(`input[name=picking][value=${settings.picking}]`).checked = true;
     bindNumber("variants", "variants", c.decor.variantsMin, c.decor.variantsMax);
     bindNumber("mixPacks", "mixPacks", c.picking.mixPacksMin, c.picking.mixPacksMax);
     el("pattern").addEventListener("change", (e) => { settings.pattern = e.target.value; rebuild(); });
     el("colorBy").addEventListener("change", (e) => { settings.colorBy = e.target.value; rebuild(); });
-    document.querySelectorAll("input[name=startEdge]").forEach((r) => r.addEventListener("change", (e) => { settings.startEdge = e.target.value; rebuild(); }));
     document.querySelectorAll("input[name=picking]").forEach((r) => r.addEventListener("change", (e) => { settings.picking = e.target.value; rebuild(); }));
     el("prevBtn").addEventListener("click", () => go(-1));
     el("nextBtn").addEventListener("click", () => go(1));

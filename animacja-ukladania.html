@@ -66,7 +66,8 @@ const CONFIG = Object.freeze({
     planSides: Object.freeze({ top: "terrace", bottom: "kitchen", right: "row1", left: "opposite" }),   // która ściana leży na której stronie planu
     roleNames: Object.freeze({ start: "START", meta: "META" }) }),
   expansionGapMm: 12,
-  panel: Object.freeze({ name: "Kronoplus Dąb Paryski 7 mm AC4", lengthMm: 1285, widthMm: 192, perPack: 10 }),
+  panel: Object.freeze({ name: "Kronoplus Dąb Paryski 7 mm AC4", lengthMm: 1285, widthMm: 192, perPack: 10,
+    tongueMm: 15 }),   // pióro zmierzone przez użytkownika
   cutting: Object.freeze({ kerfMm: 3, minPieceMm: 300, minJointOffsetMm: 300, minRowWidthMm: 50 }),
   purchase: Object.freeze({ reserveRatio: 0.05 }),
   patterns: Object.freeze({
@@ -463,7 +464,7 @@ const TimelineBuilder = Object.freeze({
     snap(`Rozpoznaj krawędzie: zaznacz krawędź W ${wSym} na spodzie`,
       `Porównaj obie krótkie krawędzie pierwszego panela. Krawędź W ma wpust i półkę – jasny pasek wystający poza dekor, widoczny z góry. Krawędź P ma pióro. Połóż panel dekorem do góry, długą krawędzią P w stronę ściany rzędu 1: krótka krawędź W jest wtedy w stronę ${M.label}. Narysuj ołówkiem ${wSym} na spodzie przy krawędzi W. Panelu przy układaniu nie obracasz. Odmierzasz po dekorze, od krawędzi dekoru – nie od półki ani pióra.`);
     snap(`Kliny ${gap}: ${S.name} i ściana rzędu 1`,
-      `Szczelina dylatacyjna ${gap} przy każdej ścianie, mierzona do końca pióra. Kliny przy ścianie ${S.label}, wzdłuż ściany rzędu 1 i przy ${M.label} (na końcu rzędu). W rzędzie 1 długa krawędź P (z piórem) patrzy na ścianę rzędu 1 – pióra nie odcinasz. Uwaga: listwa przypodłogowa musi przykryć szczelinę dylatacyjną (${gap}) razem z piórem.`);
+      `Szczelina dylatacyjna ${gap} przy każdej ścianie, mierzona do końca pióra. Kliny przy ścianie ${S.label}, wzdłuż ściany rzędu 1 i przy ${M.label} (na końcu rzędu). W rzędzie 1 długa krawędź P (z piórem) patrzy na ścianę rzędu 1 – pióra nie odcinasz. Uwaga: listwa przypodłogowa musi przykryć szczelinę dylatacyjną (${gap}) razem z piórem (${Format.mm(CONFIG.panel.tongueMm)}) – grubość listwy co najmniej ${Format.mm(CONFIG.expansionGapMm + CONFIG.panel.tongueMm)}.`);
 
     let prevRow = 0;
     for (const p of pieces) {
