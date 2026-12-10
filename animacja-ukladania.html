@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Animacja układania – rzędy 1 i 2</title>
+<title>Animacja układania – cały salon</title>
 <style>
   :root { --ink: #1f2430; --muted: #4b5563; --line: #d9dde4; --bg: #f5f3ee; --card: #fff; --accent: #b4572e; --link: #1e6fd9; }
   * { box-sizing: border-box; }
@@ -15,6 +15,7 @@
   .meta .counter { font-family: ui-monospace, Menlo, monospace; margin-left: auto; }
   .short { font-weight: 700; font-size: 16px; margin-top: 4px; min-height: 2.7em; }
   button { font: inherit; border: 1px solid var(--line); background: #fafafa; border-radius: 8px; cursor: pointer; }
+  #rowJump { font: inherit; font-size: 13px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
   button.link { border: none; background: none; color: var(--link); padding: 0; font-size: 14px; }
   .stage { flex: 1; min-height: 0; position: relative; }
   .stage svg { width: 100%; height: 100%; display: block; touch-action: pan-y; }
@@ -37,6 +38,7 @@
   <div class="meta">
     <button id="moreBtn" class="link">więcej ▾</button>
     <button id="legendBtn" class="link">legenda ⓘ</button>
+    <select id="rowJump" aria-label="Skocz do rzędu"></select>
     <span class="counter" id="counter"></span>
   </div>
   <div class="short" id="short"></div>
@@ -387,18 +389,21 @@ function buildLayoutPlan(cfg, settings) {
  * leftPlanSide – która strona planu (CONFIG.room.planSides) jest wtedy po lewej ekranu.
  * Kierunek układania wynika z CONFIG.defaults.startEdge (rola START) – patrz Orient.
  * Skala nierówna: długość ściśnięta, szerokość panela powiększona.
+ * Kamera pokazuje windowRows rzędów i przesuwa się za bieżącym rzędem.
  * ============================================================ */
 const VIEW = Object.freeze({
   leftPlanSide: "top",
-  rowsShown: 2, ghostRows: 1,
+  windowRows: 3, rowsBehindCurrent: 1,
   width: 380, height: 470,
   roomX0: 30, roomX1: 350, wallY: 34, rowThickness: 84,
   workshopTopY: 312, zoneLabelY: 330, pieceY: 340,
-  bench: Object.freeze({ x: 30 }), aside: Object.freeze({ x: 150, stepX: 68 }), waste: Object.freeze({ x: 292, stepX: 18 }),
-  separation: 8,
+  bench: Object.freeze({ x: 30 }), aside: Object.freeze({ x: 150, stepX: 68, maxSlots: 2 }),
+  waste: Object.freeze({ x: 292, stepX: 24, maxVisible: 3, slotWidth: 20 }),
+  separation: 8, ripSeparation: 6,
   fonts: Object.freeze({ wall: 12, zone: 11, id: 12, len: 11, variant: 10, cut: 12, rowNo: 11, tag: 11 }),
   charWidthEm: 0.6,   // przybliżona szerokość znaku – żeby napis nie wychodził poza kawałek
   minWidthFor: Object.freeze({ id: 42, len: 26, variant: 52 }),
+  minHeightFor: Object.freeze({ texts: 40 }),
   stroke: Object.freeze({ wall: 3, tongue: 3, groove: 2.2, cut: 2.6, focus: 3, arrow: 2.5, edge: 0.8, dim: 1.2,
                           lightEdge: 1.4 }),
   cutDash: "5 3", grooveDash: "0.1 3.2", lightGrooveDash: "0.1 3",
@@ -408,10 +413,12 @@ const VIEW = Object.freeze({
   returnArrow: Object.freeze({ inset: 14, head: 10, headHalf: 6, labelDy: 8, dash: "8 5" }),
   labelInset: Object.freeze({ variant: 4, rowNo: 6, wallLeft: 18, wallRight: 12 }),
   tool: "gilotyna, dekor do góry",
+  ripTool: "wyrzynarka, dekor do dołu, prowadź wzdłuż łaty",
   remeasureToleranceMm: 5,
   autoplayMs: 2600, swipeMinPx: 40,
   colors: Object.freeze({ edge: "#000000", lightEdge: "#6b6b6b", focus: "#1e6fd9", arrow: "#1e6fd9", zoneText: "#4b5563",
-                          ghost: "#ebe7df", panelEdge: "#8a6a45", waste: "#d7d7d7", keep: "#1b7a3a", aside: "#1e6fd9", trash: "#6b7280" })
+                          ghost: "#ebe7df", panelEdge: "#8a6a45", waste: "#d7d7d7", keep: "#1b7a3a", aside: "#1e6fd9", trash: "#6b7280",
+                          notchFill: "#f5f3ee" })
 });
 
 /* ============================================================
@@ -433,7 +440,7 @@ const Orient = (() => {
 })();
 
 /* ============================================================
- * Geometry – przelicza mm z planu na jednostki widoku
+ * Geometry – przelicza mm z planu na jednostki widoku; cam = indeks pierwszego widocznego rzędu
  * ============================================================ */
 const Geometry = (() => {
   const L = CONFIG.room.lengthMm, PW = CONFIG.panel.widthMm, gap = CONFIG.expansionGapMm;
@@ -441,63 +448,118 @@ const Geometry = (() => {
   const sy = VIEW.rowThickness / PW;
   const len = (mm) => mm * sx;
   const startX = Orient.dir > 0 ? VIEW.roomX0 + gap * sx : VIEW.roomX1 - gap * sx;
+  const rowY = (rowIndex, cam) => VIEW.wallY + gap * sy + (rowIndex - cam) * VIEW.rowThickness;
   return Object.freeze({
-    len, T: VIEW.rowThickness,
-    sy, rowY: (rowIndex) => VIEW.wallY + gap * sy + rowIndex * VIEW.rowThickness,
-    placeOf: (p) => ({ x: Orient.dir > 0 ? startX + len(p.offsetMm) : startX - len(p.offsetMm + p.lenMm),
-                       y: VIEW.wallY + gap * sy + p.row.index * VIEW.rowThickness }),
+    len, sy, T: VIEW.rowThickness, PW,
+    across: (mm) => mm * sy,
+    rowY,
+    /** y lica ściany w poprzek pokoju (mm od ściany rzędu 1) */
+    latY: (mm, cam) => VIEW.wallY + (mm - cam * PW) * sy,
+    placeX: (p) => (Orient.dir > 0 ? startX + len(p.offsetMm) : startX - len(p.offsetMm + p.lenMm)),
     startWallX: Orient.dir > 0 ? VIEW.roomX0 : VIEW.roomX1,
     metaWallX: Orient.dir > 0 ? VIEW.roomX1 : VIEW.roomX0,
-    roomBottomY: VIEW.wallY + (VIEW.rowsShown + VIEW.ghostRows) * VIEW.rowThickness + gap * sy
+    roomBottomY: VIEW.wallY + VIEW.windowRows * VIEW.rowThickness + gap * sy
   });
 })();
+
+/* ============================================================
+ * Camera – który fragment pokoju widać, gdy układasz dany rząd
+ * ============================================================ */
+const Camera = Object.freeze({
+  forRow: (rowIndex, rowCount) => Math.max(0, Math.min(rowIndex - VIEW.rowsBehindCurrent, rowCount - VIEW.windowRows)),
+  shows: (rowIndex, cam) => rowIndex >= cam && rowIndex < cam + VIEW.windowRows
+});
 
 /* ============================================================
  * Wording – słowa zamiast samych symboli (nazwy ze SLOWNIK.md)
  * ============================================================ */
 const Wording = Object.freeze({
   edgeName: (edge) => edge === Edge.W ? `krawędzi W ${Orient.wSymbol}` : "krawędzi P ▮",
-  gap: Format.mm(CONFIG.expansionGapMm)
+  gap: Format.mm(CONFIG.expansionGapMm),
+  notchSide: (side) => side === "row1" ? "długiej krawędzi P (od strony ściany rzędu 1)" : "długiej krawędzi W (od strony kolejnych rzędów)"
 });
 
 /* ============================================================
  * TimelineBuilder – kroki: krótkie polecenie + szczegóły po kliknięciu
+ * Stan kawałka: na warsztacie {x, y} albo w podłodze {placed, x, row};
+ * pozycję w podłodze przelicza snap() według kamery bieżącego kroku.
  * ============================================================ */
 const TimelineBuilder = Object.freeze({
   build(plan) {
     const G = Geometry, V = VIEW, P = CONFIG.panel.lengthMm, cm = Format.cm, gap = Wording.gap;
     const { start: S, meta: M } = Orient.roles, wSym = Orient.wSymbol;
-    const chunks = new Map(), steps = [], cur = new Map(), asideSlots = [];
-    let wasteCount = 0;
+    const rows = plan.rowPlan.rows, rowCount = rows.length;
+    const chunks = new Map(), steps = [], cur = new Map(), asideSlots = [], wasteQueue = [];
+    let cam = 0, rowNumber = 1;
     const bench = { x: V.bench.x, y: V.pieceY };
-    const def = (id, props) => chunks.set(id, { id, label: id, ...props });
-    const put = (id, pos) => cur.set(id, { op: 1, placed: false, ...pos });
+    const def = (id, props) => chunks.set(id, { label: id, hU: G.T, ...props, id });   // id zawsze własne – kopie mogą dziedziczyć wygląd
+    const put = (id, pos) => cur.set(id, { op: 1, ...pos });
+    const placeAt = (id, p) => cur.set(id, { op: 1, placed: true, x: G.placeX(p), row: p.row.index });
     const hide = (id) => { const s = cur.get(id); if (s) cur.set(id, { ...s, op: 0 }); };
-    const snap = (short, detail, overlay = {}) => steps.push({ short, detail, overlay, state: new Map([...cur].map(([k, v]) => [k, { ...v }])) });
+    const resolve = (s) => {
+      if (!s.placed) return { ...s };
+      return { ...s, y: G.rowY(s.row, cam), op: Camera.shows(s.row, cam) ? s.op : 0 };
+    };
+    const snap = (short, detail, overlay = {}) => steps.push({ short, detail, overlay, cam, rowNumber,
+      state: new Map([...cur].map(([k, v]) => [k, resolve(v)])) });
     const asidePos = (id) => {
       let i = asideSlots.indexOf(null);
       if (i < 0) { i = asideSlots.length; asideSlots.push(null); }
       asideSlots[i] = id;
-      return { x: V.aside.x + i * V.aside.stepX, y: V.pieceY };
+      return { x: V.aside.x + (i % V.aside.maxSlots) * V.aside.stepX, y: V.pieceY };
     };
     const freeAside = (id) => { const i = asideSlots.indexOf(id); if (i >= 0) asideSlots[i] = null; };
-    const wastePos = () => ({ x: V.waste.x + (wasteCount++) * V.waste.stepX, y: V.pieceY });
-
-    const pieces = plan.pieces.filter((x) => x.row.index < V.rowsShown);
-    const startLengths = [...new Set(plan.rowPlan.rows.map((r) => r.startMm))].map(cm).join(" / ");
+    const toWaste = (id) => {
+      wasteQueue.push(id);
+      if (wasteQueue.length > V.waste.maxVisible) hide(wasteQueue.shift());   // na kupce widać tylko ostatnie
+      const w = G.len(chunks.get(id).lenMm);
+      put(id, { x: V.waste.x + ((wasteQueue.length - 1) % V.waste.maxVisible) * V.waste.stepX, y: V.pieceY, scale: Math.min(1, V.waste.slotWidth / w) });
+    };
+    const placeOf = (p) => ({ x: G.placeX(p), y: G.rowY(p.row.index, cam) });
+    const startLengths = [...new Set(rows.map((r) => r.startMm))].map(cm).join(" / ");
 
     const longSide = (p) => p.row.isFirst
       ? `Długa krawędź P do ściany rzędu 1, klin ${gap} (szczelina do końca pióra).`
-      : `Długą krawędź P wsuń pod kątem we wpust rzędu ${p.row.number - 1} (na półkę) i opuść.`;
-    const placeShort = (p) => p.role === "start" ? `Połóż ${p.id} przy ${S.label}, klin ${gap}`
+      : `Długą krawędź P wsuń pod kątem we wpust rzędu ${p.row.number - 1} (na półkę) i opuść.${p.row.isLast ? " W ostatnim rzędzie dociśnij złącze łomem montażowym; krawędź cięta do ściany, klin " + gap + "." : ""}`;
+    const placeShort = (p) => p.role === "start" ? `Połóż ${p.id} przy ${p.row.recess ? "dnie wnęki" : S.label}, klin ${gap}`
       : p.role === "end" ? `Połóż ${p.id} przy ${M.label}, klin ${gap}` : `Połóż ${p.id} za poprzednim`;
     const joinPrev = `Krótką krawędź P wsuń pod kątem w krótką krawędź W ${wSym} poprzedniego panela.`;
     const placeDetail = (p) => {
-      if (p.role === "start") return `Krawędź cięta do ściany ${S.label}, klin ${gap}. Krótka krawędź W ${wSym} w stronę ${M.label}. ${longSide(p)}`;
+      const recess = p.role === "start" && p.row.recess ? ` ${p.row.recess.name}: kawałek zaczyna się przy dnie wnęki, ${cm(p.row.recess.depthMm)} dalej niż lico ściany ${S.name}.` : "";
+      if (p.role === "start") return `Krawędź cięta do ściany ${S.label}, klin ${gap}.${recess} Krótka krawędź W ${wSym} w stronę ${M.label}. ${longSide(p)}`;
       if (p.role === "end") return `${joinPrev} Krawędź cięta do ściany ${M.label}, klin ${gap}. ${longSide(p)}`;
       return `${joinPrev} ${longSide(p)}`;
     };
-    const focusOf = (p, place) => ({ focusPlace: { ...place, w: G.len(p.lenMm), h: G.T } });
+    const rowH = (p) => G.across(p.widthMm);
+    const focusOf = (p) => ({ focusPlace: { ...placeOf(p), w: G.len(p.lenMm), h: rowH(p) } });
+    const tag = (n) => `R${n} · `;
+
+    // cięcie wzdłużne (ostatni rząd): zostaje strona z długą krawędzią P, odpada pasek od strony W
+    const ripStep = (p, srcId, srcProps) => {
+      const narrowId = `${srcId}~r`, stripId = `${srcId}~s`;
+      const stripMm = G.PW - p.widthMm, src = cur.get(srcId);
+      def(narrowId, { ...srcProps, label: p.id, hU: rowH(p), cutLongW: true });
+      def(stripId, { lenMm: srcProps.lenMm, variant: p.variant, label: "", hU: G.across(stripMm), isWaste: true, noEdges: true });
+      hide(srcId);
+      put(narrowId, { x: src.x, y: src.y });
+      put(stripId, { x: src.x, y: src.y + rowH(p) + V.ripSeparation });
+      snap(`${tag(p.row.number)}Przetnij wzdłuż: zostaw ${cm(p.widthMm)} z długą krawędzią P`,
+        `Ostatni rząd ma ${cm(p.widthMm)} szerokości (zmierz na miejscu w kilku punktach, ze szczeliną ${gap}). Odmierz od długiej krawędzi P (pióro, u góry rysunku) i przetnij wzdłuż – ${V.ripTool}. Pasek ${cm(stripMm)} od strony długiej krawędzi W to odpad.`,
+        { focusChunk: narrowId, tags: [{ id: narrowId, text: "DO PODŁOGI", color: V.colors.keep }, { id: stripId, text: "ODPAD", color: V.colors.trash }] });
+      toWaste(stripId);
+      return narrowId;
+    };
+    // wycięcie narożne (rząd częściowo we wnęce): przy końcu P kawałka początkowego
+    const notchStep = (p, srcId, srcProps) => {
+      const n = p.notch, notchedId = `${srcId}~n`, src = cur.get(srcId);
+      def(notchedId, { ...srcProps, label: p.id, notch: { lenU: G.len(n.depthMm), wU: G.across(n.widthMm), side: n.side } });
+      hide(srcId);
+      put(notchedId, { x: src.x, y: src.y });
+      snap(`${tag(p.row.number)}Wytnij narożnik ${cm(n.widthMm)} × ${cm(n.depthMm)}`,
+        `${p.row.recess.name}: rząd ${p.row.number} tylko częściowo trafia we wnękę. Przy krawędzi ciętej (koniec przy ${S.name}) wytnij wyrzynarką narożnik ${cm(n.widthMm)} w poprzek × ${cm(n.depthMm)} wzdłuż, od strony ${Wording.notchSide(n.side)}. Przed cięciem przyłóż kawałek na miejscu i zaznacz węgarek wnęki ołówkiem.`,
+        { focusChunk: notchedId });
+      return notchedId;
+    };
 
     snap(`Rozpoznaj krawędzie: zaznacz krawędź W ${wSym} na spodzie`,
       `Porównaj obie krótkie krawędzie pierwszego panela. Krawędź W ma wpust i półkę – jasny pasek wystający poza dekor, widoczny z góry. Krawędź P ma pióro. Połóż panel dekorem do góry, długą krawędzią P w stronę ściany rzędu 1: krótka krawędź W jest wtedy w stronę ${M.label}. Narysuj ołówkiem ${wSym} na spodzie przy krawędzi W. Panelu przy układaniu nie obracasz. Odmierzasz po dekorze, od krawędzi dekoru – nie od półki ani pióra.`);
@@ -505,21 +567,26 @@ const TimelineBuilder = Object.freeze({
       `Szczelina dylatacyjna ${gap} przy każdej ścianie, mierzona do końca pióra. Kliny przy ścianie ${S.label}, wzdłuż ściany rzędu 1 i przy ${M.label} (na końcu rzędu). W rzędzie 1 długa krawędź P (z piórem) patrzy na ścianę rzędu 1 – pióra nie odcinasz. Uwaga: listwa przypodłogowa musi przykryć szczelinę dylatacyjną (${gap}) razem z piórem (${Format.mm(CONFIG.panel.tongueMm)}) – grubość listwy co najmniej ${Format.mm(CONFIG.expansionGapMm + CONFIG.panel.tongueMm)}.`);
 
     let prevRow = 0;
-    for (const p of pieces) {
-      const place = G.placeOf(p);
+    for (const p of plan.pieces) {
+      const n = p.row.number;
       if (p.row.index !== prevRow) {
-        prevRow = p.row.index;
-        snap(`Rząd ${p.row.number}: wróć na ${S.role} (${S.name})`,
-          `Rząd ${p.row.number} zaczynasz ZNOWU przy ścianie ${S.label}, a nie tam, gdzie skończyłeś (${M.label}). Każdy rząd idzie w tym samym kierunku.`,
-          { returnArrow: { rowIndex: p.row.index } });
+        prevRow = p.row.index; rowNumber = n;
+        cam = Camera.forRow(p.row.index, rowCount);
+        const extra = [p.row.recess ? `${p.row.recess.name}: kawałek początkowy dłuższy o ${cm(p.row.recess.depthMm)}${p.row.recess.notch ? ", z wycięciem narożnym" : ""}.` : "",
+          p.row.isLast ? `Ostatni rząd: ${cm(p.widthMm)} szerokości – każdy kawałek tniesz też wzdłuż.` : ""].filter(Boolean).join(" ");
+        snap(`Rząd ${n}/${rowCount}: wróć na ${S.role} (${S.name})`,
+          `Rząd ${n} zaczynasz ZNOWU przy ścianie ${S.label}, a nie tam, gdzie skończyłeś (${M.label}). Każdy rząd idzie w tym samym kierunku. ${extra}`.trim(),
+          { returnArrow: { y: G.rowY(p.row.index, cam) + G.T / 2 } });
       }
 
       if (p.role === "full") {
-        def(p.id, { lenMm: P, variant: p.variant, edgeW: true, edgeP: true, isNew: true });
+        const props = { lenMm: P, variant: p.variant, edgeW: true, edgeP: true, isNew: true };
+        def(p.id, props);
         put(p.id, bench);
-        snap(`Weź ${p.id} – nowy, krawędź W ${wSym} w stronę ${M.name}`, `Cały panel z paczki ${p.pack}, bez cięcia.`, { focusChunk: p.id });
-        put(p.id, { ...place, placed: true });
-        snap(placeShort(p), placeDetail(p), focusOf(p, place));
+        snap(`${tag(n)}Weź ${p.id} – nowy, krawędź W ${wSym} w stronę ${M.name}`, `Cały panel z paczki ${p.pack}, bez cięcia.`, { focusChunk: p.id });
+        const finalId = p.row.ripped ? ripStep(p, p.id, props) : p.id;
+        placeAt(finalId, p);
+        snap(`${tag(n)}${placeShort(p)}`, placeDetail(p), focusOf(p));
         continue;
       }
 
@@ -537,18 +604,19 @@ const TimelineBuilder = Object.freeze({
       const endCheck = p.role === "end"
         ? ` Plan: ${cm(c.usedLenMm)}. Sprawdź na miejscu: połóż panel obrócony o 180° obok rzędu, dosunięty do ściany ${M.label} z klinem ${gap}, i zaznacz, gdzie kończy się ostatni panel. Jeśli wyjdzie inaczej niż plan o więcej niż ${Format.mm(V.remeasureToleranceMm)} – tnij według pomiaru na miejscu. Do podłogi kładziesz go bez obracania: krawędź P do poprzedniego panela, krawędź cięta do ${M.label}.`
         : "";
+      const recessNote = p.role === "start" && p.row.recess ? ` ${p.row.recess.name}: długość zawiera ${cm(p.row.recess.depthMm)} wnęki.` : "";
       const cutOverlay = { cutLine: { x: cutX, fromX: zeroX, label: cm(c.usedLenMm) }, focusChunk: c.sourceId };
 
       if (c.kind === "new") {
         def(c.sourceId, { lenMm: P, variant: p.variant, edgeW: true, edgeP: true, isNew: true });
         put(c.sourceId, bench);
-        snap(`Weź ${c.sourceId}: odmierz ${cm(c.usedLenMm)} ${measure}`,
-          `Panel z paczki ${p.pack}, ${V.tool}. Odmierz ${cm(c.usedLenMm)} od czarnego pasa ${Wording.edgeName(c.keepEdge)} („0”), zaznacz i tnij.${endCheck}`, cutOverlay);
+        snap(`${tag(n)}Weź ${c.sourceId}: odmierz ${cm(c.usedLenMm)} ${measure}`,
+          `Panel z paczki ${p.pack}, ${V.tool}. Odmierz ${cm(c.usedLenMm)} od czarnego pasa ${Wording.edgeName(c.keepEdge)} („0”), zaznacz i tnij.${recessNote}${endCheck}`, cutOverlay);
       } else {
         freeAside(c.sourceId);
         put(c.sourceId, bench);
-        snap(`Weź resztę ${c.sourceId}: odmierz ${cm(c.usedLenMm)} ${measure}`,
-          `Reszta odłożona (${cm(c.sourceLenMm)}), ${V.tool}. Odmierz ${cm(c.usedLenMm)} od czarnego pasa ${Wording.edgeName(c.keepEdge)} („0”).${endCheck}`, cutOverlay);
+        snap(`${tag(n)}Weź resztę ${c.sourceId}: odmierz ${cm(c.usedLenMm)} ${measure}`,
+          `Reszta odłożona (${cm(c.sourceLenMm)}), ${V.tool}. Odmierz ${cm(c.usedLenMm)} od czarnego pasa ${Wording.edgeName(c.keepEdge)} („0”).${recessNote}${endCheck}`, cutOverlay);
       }
 
       // po cięciu: część z końcem P zostaje, część z końcem W odsuwa się w stronę W
@@ -557,7 +625,8 @@ const TimelineBuilder = Object.freeze({
       const leftX = bench.x, rightX = bench.x + G.len(leftLen) + V.separation;
       const pPartX = Orient.dir > 0 ? leftX : rightX, wPartX = Orient.dir > 0 ? rightX : leftX;
       const usedX = keepW ? wPartX : pPartX, restX = keepW ? pPartX : wPartX;
-      def(usedId, { lenMm: c.usedLenMm, variant: p.variant, label: p.id, edgeW: keepW, edgeP: !keepW });
+      const usedProps = { lenMm: c.usedLenMm, variant: p.variant, label: p.id, edgeW: keepW, edgeP: !keepW };
+      def(usedId, usedProps);
       const restHasEdge = c.kind === "new";
       def(restId, { lenMm: restLen, variant: p.variant, label: c.kind === "new" ? c.restId : "", edgeW: restHasEdge && !keepW, edgeP: restHasEdge && keepW, isWaste: !c.restStored });
       hide(c.sourceId);
@@ -565,22 +634,19 @@ const TimelineBuilder = Object.freeze({
       put(restId, { x: restX, y: bench.y });
       const restTag = c.restStored ? { text: "ODŁÓŻ", color: V.colors.aside } : { text: "ODPAD", color: V.colors.trash };
       const pieceName = p.role === "start" ? "kawałek początkowy" : "kawałek końcowy";
-      snap(`Zostaw ${cm(c.usedLenMm)} (${p.id}) → do podłogi`,
+      snap(`${tag(n)}Zostaw ${cm(c.usedLenMm)} (${p.id}) → do podłogi`,
         `Kawałek ${p.id} z ${Wording.edgeName(c.keepEdge)}, ${cm(c.usedLenMm)} – idzie do podłogi jako ${pieceName}. Reszta ${c.kind === "new" ? c.restId + " " : ""}(${cm(restLen)}) – ${c.restStored ? "odłożona, przyda się w kolejnym rzędzie" : "odpad"}.`,
         { focusChunk: usedId, tags: [{ id: usedId, text: "DO PODŁOGI", color: V.colors.keep }, { id: restId, ...restTag }] });
-      put(usedId, { ...place, placed: true });
-      put(restId, c.restStored ? asidePos(restId) : wastePos());
-      snap(placeShort(p), placeDetail(p), focusOf(p, place));
+      if (c.restStored) put(restId, asidePos(restId)); else toWaste(restId);
+      let finalId = usedId;
+      if (p.notch) finalId = notchStep(p, finalId, usedProps);
+      if (p.row.ripped) finalId = ripStep(p, finalId, chunks.get(finalId));
+      placeAt(finalId, p);
+      snap(`${tag(n)}${placeShort(p)}`, placeDetail(p), focusOf(p));
     }
-    const recessRows = plan.rowPlan.rows.filter((r) => r.recess);
-    const groups = [...new Set(recessRows.map((r) => r.recess.name))].map((name) => {
-      const rs = recessRows.filter((r) => r.recess.name === name), notched = rs.filter((r) => r.recess.notch).map((r) => r.number);
-      return `${name}: rzędy ${rs[0].number}–${rs[rs.length - 1].number} (kawałek początkowy dłuższy o ${Format.cm(rs[0].recess.depthMm)}${notched.length ? `, wycięcie narożne w rzędach ${notched.join(", ")}` : ""})`;
-    });
-    const recessNote = groups.length ? ` Uwaga, wnęki przy ${S.label}: ${groups.join("; ")} – szczegóły w planerze.` : "";
-    snap(`Gotowe: rzędy 1–${V.rowsShown}`,
-      `Każdy kolejny rząd tak samo: od ${S.label} kawałek początkowy (${startLengths}), całe panele, kawałek końcowy sprawdzony na miejscu przy ${M.label}. Odłożone reszty wykorzystasz w kolejnych rzędach.${recessNote}`);
-    return { chunks, steps };
+    snap(`Gotowe: wszystkie ${rowCount} rzędy`,
+      `Podłoga ułożona. Zdejmij kliny, załóż listwy przypodłogowe (grubość co najmniej ${Format.mm(CONFIG.expansionGapMm + CONFIG.panel.tongueMm)}) i listwę przejściową. Listew nie przykręcaj do paneli – tylko do ściany. Kawałki początkowe w całym pokoju: ${startLengths}.`);
+    return { chunks, steps, rowCount };
   }
 });
 
@@ -591,34 +657,47 @@ const TimelineBuilder = Object.freeze({
 const StageRenderer = Object.freeze({
   chunkSvg(c) {
     const V = VIEW, S = V.stroke, F = V.fonts, d = CONFIG.draw, G = Geometry, E = V.shortEdge, C = V.colors;
-    const w = G.len(c.lenMm), h = G.T, cy = h / 2, ax = (u) => Orient.alongX(u, w);
+    const w = G.len(c.lenMm), h = c.hU, cy = h / 2, ax = (u) => Orient.alongX(u, w);
     const fill = c.isWaste ? C.waste : d.variantColors[(c.variant - 1) % d.variantColors.length];
     const line = (x1, y1, x2, y2, color, width, dash) =>
       `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}" stroke-linecap="round"` : ""}/>`;
     const cut = (x1, y1, x2, y2) => line(x1, y1, x2, y2, d.cutColor, S.cut, V.cutDash);   // krawędź cięta wygląda tak samo na stole i w podłodze
+    const triHalf = Math.min(E.triangleHalf, h / 3), lightHalf = Math.min(E.lightTriangleHalf, h / 3);
     const triangle = (tipU, len, half, color) => `<polygon points="${ax(tipU)},${cy} ${ax(tipU - len)},${cy - half} ${ax(tipU - len)},${cy + half}" fill="${color}"/>`;
     const bar = (u0) => `<rect x="${Math.min(ax(u0), ax(u0 + E.bar))}" y="0" width="${E.bar}" height="${h}" fill="${C.edge}"/>`;
+    const o = [`<rect width="${w}" height="${h}" fill="${fill}" stroke="${C.panelEdge}" stroke-width="${S.edge}"/>`];
+    if (c.noEdges) return o.join("");
 
     const heavy = [], light = [];
-    // długa krawędź P (u góry, w stronę ściany rzędu 1) i długa krawędź W (u dołu)
+    // długa krawędź P (u góry, w stronę ściany rzędu 1) i długa krawędź W (u dołu) albo krawędź cięta po cięciu wzdłużnym
     heavy.push(line(0, S.tongue / 2, w, S.tongue / 2, C.edge, S.tongue));
     light.push(line(0, 1, w, 1, C.lightEdge, S.lightEdge));
-    heavy.push(line(0, h - S.groove / 2, w, h - S.groove / 2, C.edge, S.groove, V.grooveDash));
-    light.push(line(0, h - 1, w, h - 1, C.lightEdge, S.lightEdge, V.lightGrooveDash));
+    if (c.cutLongW) { heavy.push(cut(0, h, w, h)); light.push(cut(0, h, w, h)); }
+    else {
+      heavy.push(line(0, h - S.groove / 2, w, h - S.groove / 2, C.edge, S.groove, V.grooveDash));
+      light.push(line(0, h - 1, w, h - 1, C.lightEdge, S.lightEdge, V.lightGrooveDash));
+    }
     // krótka krawędź W (u = w): czarny pas + trójkąt wskazujący na zewnątrz
     if (c.edgeW) {
       heavy.push(bar(w - E.bar));
-      // trójkąt skrócony do szerokości kawałka; pomijany dopiero, gdy byłby mniejszy niż lekki
       const heavyLen = Math.min(E.triangleLen, w - E.bar - 1), lightLen = Math.min(E.lightTriangleLen, w - 1);
-      if (heavyLen >= E.lightTriangleLen) heavy.push(triangle(w - E.bar - 1, heavyLen, E.triangleHalf, C.edge));
-      if (lightLen >= E.lightTriangleLen) light.push(triangle(w - 1, lightLen, E.lightTriangleHalf, C.lightEdge));
+      if (heavyLen >= E.lightTriangleLen) heavy.push(triangle(w - E.bar - 1, heavyLen, triHalf, C.edge));
+      if (lightLen >= E.lightTriangleLen) light.push(triangle(w - 1, lightLen, lightHalf, C.lightEdge));
     } else { heavy.push(cut(ax(w), 0, ax(w), h)); light.push(cut(ax(w), 0, ax(w), h)); }
     // krótka krawędź P (u = 0): czarny pas
     if (c.edgeP) heavy.push(bar(0));
     else { heavy.push(cut(ax(0), 0, ax(0), h)); light.push(cut(ax(0), 0, ax(0), h)); }
+    o.push(`<g class="edge-heavy">${heavy.join("")}</g>`, `<g class="edge-light">${light.join("")}</g>`);
 
-    const o = [`<rect width="${w}" height="${h}" fill="${fill}" stroke="${C.panelEdge}" stroke-width="${S.edge}"/>`,
-      `<g class="edge-heavy">${heavy.join("")}</g>`, `<g class="edge-light">${light.join("")}</g>`];
+    if (c.notch) {
+      // narożnik przy końcu P (krawędź cięta przy START); "row1" = od strony długiej krawędzi P (u góry)
+      const n = c.notch, x1 = Math.min(ax(0), ax(n.lenU)), y1 = n.side === "row1" ? 0 : h - n.wU;
+      const xIn = Orient.dir > 0 ? x1 + n.lenU : x1, yIn = n.side === "row1" ? n.wU : h - n.wU;
+      o.push(`<rect x="${x1 - 0.5}" y="${y1 - 0.5}" width="${n.lenU + 1}" height="${n.wU + 1}" fill="${C.notchFill}"/>`);
+      o.push(cut(x1, yIn, x1 + n.lenU, yIn), cut(xIn, y1, xIn, y1 + n.wU));
+    }
+
+    if (h < V.minHeightFor.texts) return o.join("");
     const lenText = c.isNew ? "nowy" : Format.cm(c.lenMm).replace(" cm", "");
     const showId = c.label && w >= V.minWidthFor.id;
     const halfText = Math.max(lenText.length * F.len, showId ? c.label.length * F.id : 0) * V.charWidthEm / 2;
@@ -632,20 +711,26 @@ const StageRenderer = Object.freeze({
     }
     return o.join("");
   },
-  staticScene() {
+  scene(cam, rows) {
     const V = VIEW, G = Geometry, S = V.stroke, F = V.fonts, C = V.colors, d = CONFIG.draw, I = V.labelInset;
-    const x0 = V.roomX0, x1 = V.roomX1, yTop = V.wallY, yBot = G.roomBottomY;
+    const x0 = V.roomX0, x1 = V.roomX1, yTop = V.wallY, rowCount = rows.length;
+    const lastVisible = Math.min(cam + V.windowRows, rowCount) - 1;
+    const showsLast = lastVisible === rowCount - 1;
+    const lastRow = rows[lastVisible];
+    const yBot = showsLast ? G.rowY(lastVisible, cam) + G.across(lastRow.widthMm + CONFIG.expansionGapMm) : G.roomBottomY;
     const o = [];
-    for (let g = 0; g < V.ghostRows; g++) o.push(`<rect x="${x0}" y="${G.rowY(V.rowsShown + g)}" width="${x1 - x0}" height="${G.T}" fill="${C.ghost}"/>`);
-    o.push(`<line x1="${x0}" y1="${yTop}" x2="${x1}" y2="${yTop}" stroke="${d.wallColor}" stroke-width="${S.wall}"/>`);
+    for (let r = cam; r <= lastVisible; r++) o.push(`<rect x="${x0}" y="${G.rowY(r, cam)}" width="${x1 - x0}" height="${G.across(rows[r].widthMm)}" fill="${C.ghost}"/>`);
     const wallLine = (xa, ya, xb, yb) => `<line x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}" stroke="${d.wallColor}" stroke-width="${S.wall}"/>`;
+    const dashed = (y) => `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${C.zoneText}" stroke-width="1" stroke-dasharray="4 4"/>`;
+    o.push(cam === 0 ? wallLine(x0, yTop, x1, yTop) : dashed(yTop));
+    o.push(showsLast ? wallLine(x0, yBot, x1, yBot) : dashed(yBot));
     o.push(wallLine(G.metaWallX, yTop, G.metaWallX, yBot));
-    // ściana START z wnękami (wnęka wychodzi na zewnątrz pokoju); widoczny tylko fragment przy rzędach 1–3
-    const xs = G.startWallX, out = -Orient.dir, lat = (mm) => V.wallY + mm * G.sy;
+    // ściana START z wnękami (wnęka wychodzi na zewnątrz pokoju), widoczny fragment
+    const xs = G.startWallX, out = -Orient.dir;
     const startKey = CONFIG.room.planSides[Orient.roles.start.side];
     let cursor = yTop;
     CONFIG.room.recesses.filter((rc) => rc.wall === startKey)
-      .map((rc) => ({ ...rc, ya: lat(rc.fromRow1WallMm), yb: lat(rc.fromRow1WallMm + rc.widthMm) }))
+      .map((rc) => ({ ...rc, ya: G.latY(rc.fromRow1WallMm, cam), yb: G.latY(rc.fromRow1WallMm + rc.widthMm, cam) }))
       .sort((a, b) => a.ya - b.ya)
       .forEach((rc) => {
         const a = Math.max(rc.ya, yTop), b = Math.min(rc.yb, yBot);
@@ -658,16 +743,19 @@ const StageRenderer = Object.freeze({
         cursor = b;
       });
     if (cursor < yBot) o.push(wallLine(xs, cursor, xs, yBot));
-    o.push(`<line x1="${x0}" y1="${yBot}" x2="${x1}" y2="${yBot}" stroke="${C.zoneText}" stroke-width="1" stroke-dasharray="4 4"/>`);
-    const row1Wall = Walls.nameOf(CONFIG, "right");   // etykieta na rysunku: nazwa z CONFIG
-    o.push(`<text x="${(x0 + x1) / 2}" y="${yTop - 9}" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">${row1Wall[0].toUpperCase() + row1Wall.slice(1)} · stoisz twarzą</text>`);
-    o.push(`<text x="${(x0 + x1) / 2}" y="${yBot + 14}" text-anchor="middle" font-size="${F.zone}" fill="${C.zoneText}">dalej kolejne rzędy</text>`);
-    const side = (r) => `${r.name} · ${r.role}`;
-    o.push(`<text transform="translate(${x0 - I.wallLeft},${(yTop + yBot) / 2}) rotate(-90)" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">${side(Orient.left)}</text>`);
-    o.push(`<text transform="translate(${x1 + I.wallRight},${(yTop + yBot) / 2}) rotate(90)" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">${side(Orient.right)}</text>`);
+    const row1Wall = Walls.nameOf(CONFIG, "right"), farWall = Walls.nameOf(CONFIG, "left");
+    const topText = cam === 0 ? `${row1Wall[0].toUpperCase() + row1Wall.slice(1)} · stoisz twarzą` : cam === 1 ? "↑ rząd 1 już ułożony" : `↑ rzędy 1–${cam} już ułożone`;
+    o.push(`<text x="${(x0 + x1) / 2}" y="${yTop - 9}" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">${topText}</text>`);
+    o.push(`<text x="${(x0 + x1) / 2}" y="${yBot + 14}" text-anchor="middle" font-size="${F.zone}" fill="${C.zoneText}">${showsLast ? farWall : "dalej kolejne rzędy"}</text>`);
+    const side = (r) => `${r.name} · ${r.role}`, yMid = (yTop + yBot) / 2;
+    o.push(`<text transform="translate(${x0 - I.wallLeft},${yMid}) rotate(-90)" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">${side(Orient.left)}</text>`);
+    o.push(`<text transform="translate(${x1 + I.wallRight},${yMid}) rotate(90)" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">${side(Orient.right)}</text>`);
     // numer rzędu przy ścianie META (kawałek końcowy jest krótszy niż cały panel)
     const rowNoX = G.metaWallX - Orient.dir * I.rowNo, rowNoAnchor = Orient.dir > 0 ? "end" : "start";
-    for (let r = 0; r < V.rowsShown + V.ghostRows; r++) o.push(`<text x="${rowNoX}" y="${G.rowY(r) + G.T - 6}" text-anchor="${rowNoAnchor}" font-size="${F.rowNo}" font-weight="700" fill="${C.zoneText}">r${r + 1}</text>`);
+    for (let r = cam; r <= lastVisible; r++) {
+      const h = G.across(rows[r].widthMm);
+      if (h >= F.rowNo + I.rowNo) o.push(`<text x="${rowNoX}" y="${G.rowY(r, cam) + h - 6}" text-anchor="${rowNoAnchor}" font-size="${F.rowNo}" font-weight="700" fill="${C.zoneText}">r${r + 1}</text>`);
+    }
     o.push(`<line x1="8" y1="${V.workshopTopY}" x2="${V.width - 8}" y2="${V.workshopTopY}" stroke="${C.zoneText}" stroke-width="0.6"/>`);
     const zone = (x, t) => `<text x="${x}" y="${V.zoneLabelY}" font-size="${F.zone}" font-weight="700" fill="${C.zoneText}">${t}</text>`;
     o.push(zone(V.bench.x, "STÓŁ (gilotyna)"), zone(V.aside.x, "ODŁOŻONE"), zone(V.waste.x, "ODPAD"));
@@ -680,7 +768,7 @@ const StageRenderer = Object.freeze({
     if (ov.focusPlace) o.push(box(ov.focusPlace.x, ov.focusPlace.y, ov.focusPlace.w, ov.focusPlace.h));
     if (ov.focusChunk && state.get(ov.focusChunk)) {
       const s = state.get(ov.focusChunk), c = chunks.get(ov.focusChunk);
-      o.push(box(s.x, s.y, G.len(c.lenMm), G.T));
+      o.push(box(s.x, s.y, G.len(c.lenMm), c.hU));
     }
     if (ov.cutLine) {
       const { x, fromX, label } = ov.cutLine, D = V.dimension;
@@ -695,16 +783,16 @@ const StageRenderer = Object.freeze({
     if (ov.tags) {
       // pierwsza linia dla kawałka najbardziej z lewej – odnośniki się nie krzyżują
       const visible = ov.tags.filter((t) => state.get(t.id)).sort((a, b) => state.get(a.id).x - state.get(b.id).x);
+      const bottomY = Math.max(...visible.map((t) => state.get(t.id).y + chunks.get(t.id).hU));
       visible.forEach((t, i) => {
         const s = state.get(t.id), c = chunks.get(t.id);
-        const cx = s.x + G.len(c.lenMm) / 2, y = s.y + G.T + V.tags.firstOffsetY + i * V.tags.lineGap;
-        o.push(`<line x1="${cx}" y1="${s.y + G.T}" x2="${cx}" y2="${y - F.tag + 2}" stroke="${t.color}" stroke-width="1"/>`);
+        const cx = s.x + G.len(c.lenMm) / 2, y = bottomY + V.tags.firstOffsetY + i * V.tags.lineGap;
+        o.push(`<line x1="${cx}" y1="${s.y + c.hU}" x2="${cx}" y2="${y - F.tag + 2}" stroke="${t.color}" stroke-width="1"/>`);
         o.push(`<text x="${cx}" y="${y}" text-anchor="middle" font-size="${F.tag}" font-weight="800" fill="${t.color}">${t.text}</text>`);
       });
     }
     if (ov.returnArrow) {
-      const A = V.returnArrow, dir = Orient.dir;
-      const y = G.rowY(ov.returnArrow.rowIndex) + G.T / 2;
+      const A = V.returnArrow, dir = Orient.dir, y = ov.returnArrow.y;
       const tipX = G.startWallX + dir * A.inset, tailX = G.metaWallX - dir * A.inset;   // grot przy ścianie START
       o.push(`<line x1="${tailX}" y1="${y}" x2="${tipX + dir * (A.head - 2)}" y2="${y}" stroke="${C.arrow}" stroke-width="${S.arrow}" stroke-dasharray="${A.dash}"/>`);
       o.push(`<polygon points="${tipX},${y} ${tipX + dir * A.head},${y - A.headHalf} ${tipX + dir * A.head},${y + A.headHalf}" fill="${C.arrow}"/>`);
@@ -715,25 +803,28 @@ const StageRenderer = Object.freeze({
 });
 
 /* ============================================================
- * Player – kroki, odtwarzanie, przesuwanie palcem, „więcej” i legenda
+ * Player – kroki, odtwarzanie, przesuwanie palcem, skok do rzędu, „więcej” i legenda
  * ============================================================ */
+const Player_transform = (s) => `translate(${s.x}px, ${s.y}px) scale(${s.scale ?? 1})`;
 const Player = (() => {
   const el = (id) => document.getElementById(id);
   const plan = buildLayoutPlan(CONFIG, { ...CONFIG.defaults });
-  const { chunks, steps } = TimelineBuilder.build(plan);
-  let index = 0, timer = null;
+  const { chunks, steps, rowCount } = TimelineBuilder.build(plan);
+  const rows = plan.rowPlan.rows;
+  let index = 0, timer = null, shownCam = null;
 
   const firstState = (id) => { for (const s of steps) if (s.state.has(id)) return s.state.get(id); return { x: 0, y: 0 }; };
 
   function mount() {
     const V = VIEW;
-    const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${V.width} ${V.height}" preserveAspectRatio="xMidYMid meet" font-family="system-ui, sans-serif">`, StageRenderer.staticScene()];
+    const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${V.width} ${V.height}" preserveAspectRatio="xMidYMid meet" font-family="system-ui, sans-serif">`, `<g id="scene"></g>`];
     for (const c of chunks.values()) {
       const s = firstState(c.id);
-      parts.push(`<g class="chunk" data-id="${c.id}" style="transform: translate(${s.x}px, ${s.y}px); opacity: 0">${StageRenderer.chunkSvg(c)}</g>`);
+      parts.push(`<g class="chunk" data-id="${c.id}" style="transform: ${Player_transform(s)}; opacity: 0">${StageRenderer.chunkSvg(c)}</g>`);
     }
     parts.push(`<g id="overlay"></g></svg>`);
     el("stage").insertAdjacentHTML("beforeend", parts.join(""));
+    el("rowJump").innerHTML = rows.map((r) => `<option value="${r.number}">rząd ${r.number}</option>`).join("");
     const d = CONFIG.draw, C = VIEW.colors, M = Orient.roles.meta, sfx = CONFIG.ids.pieceSuffix, dec = CONFIG.decor;
     const wMark = Orient.dir > 0 ? `${Orient.wSymbol}▮` : `▮${Orient.wSymbol}`;
     el("legend").innerHTML = [
@@ -745,22 +836,24 @@ const Player = (() => {
       `<div class="lg">kawałek ${sfx.W} – z krótką krawędzią W · kawałek ${sfx.P} – z krótką krawędzią P</div>`,
       `<div class="lg">„nowy” – cały panel z paczki · ${Format.variant(dec.variantsMin, CONFIG)}…${Format.variant(dec.variantsMax, CONFIG)} – wariant dekoru</div>`,
       `<div class="lg"><span style="color:${C.focus}">▭</span> co bierzesz / gdzie kładziesz · w podłodze krawędzie są szare</div>`,
-      `<div class="lg">Widok schematyczny: długość ściśnięta, szerokość powiększona.</div>`
+      `<div class="lg">Widok schematyczny: długość ściśnięta, szerokość powiększona; widać ${VIEW.windowRows} rzędy wokół bieżącego.</div>`
     ].join("");
   }
 
   function show(i) {
     index = Math.max(0, Math.min(steps.length - 1, i));
     const step = steps[index];
+    if (step.cam !== shownCam) { el("scene").innerHTML = StageRenderer.scene(step.cam, rows); shownCam = step.cam; }
     document.querySelectorAll(".chunk").forEach((node) => {
       const s = step.state.get(node.dataset.id);
-      if (s) { node.style.transform = `translate(${s.x}px, ${s.y}px)`; node.style.opacity = s.op; node.classList.toggle("placed", !!s.placed); }
+      if (s) { node.style.transform = Player_transform(s); node.style.opacity = s.op; node.classList.toggle("placed", !!s.placed); }
       else node.style.opacity = 0;
     });
     el("overlay").innerHTML = StageRenderer.overlay(step.overlay, chunks, step.state);
     el("short").textContent = step.short;
     el("detail").textContent = step.detail;
     el("counter").textContent = `krok ${index + 1}/${steps.length}`;
+    el("rowJump").value = step.rowNumber;
     el("next").textContent = index >= steps.length - 1 ? "Koniec" : "Dalej ▶";
   }
 
@@ -777,6 +870,10 @@ const Player = (() => {
     el("prev").addEventListener("click", () => show(index - 1));
     el("next").addEventListener("click", () => show(index + 1));
     el("play").addEventListener("click", togglePlay);
+    el("rowJump").addEventListener("change", (e) => {
+      const n = Number(e.target.value);
+      show(n === 1 ? 0 : steps.findIndex((s) => s.rowNumber === n));
+    });
     el("moreBtn").addEventListener("click", () => toggleSheet("detail", "legend"));
     el("legendBtn").addEventListener("click", () => toggleSheet("legend", "detail"));
     el("detail").addEventListener("click", () => el("detail").classList.remove("open"));
