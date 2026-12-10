@@ -27,6 +27,10 @@
            padding: 10px 12px; font-size: 14px; box-shadow: 0 4px 14px #0002; display: none; z-index: 2; }
   .sheet.open { display: block; }
   .sheet .lg { margin: 4px 0; }
+  body[data-layout="16x9"] .top { padding: 4px 12px; }
+  body[data-layout="16x9"] .short { min-height: 1.4em; font-size: 15px; margin-top: 2px; }
+  body[data-layout="16x9"] .bottom { padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); }
+  body[data-layout="16x9"] .bottom button { padding: 6px 14px; font-size: 15px; }
   .chunk { transition: transform 0.8s ease, opacity 0.45s ease; }
   .chunk.placed .edge-heavy, .chunk:not(.placed) .edge-light { display: none; }
   @media (prefers-reduced-motion: reduce) { .chunk { transition: none; } }
@@ -39,6 +43,7 @@
     <button id="moreBtn" class="link">więcej ▾</button>
     <button id="legendBtn" class="link">legenda ⓘ</button>
     <select id="rowJump" aria-label="Skocz do rzędu"></select>
+    <button id="layoutBtn" class="link" aria-label="Zmień układ ekranu"></button>
     <span class="counter" id="counter"></span>
   </div>
   <div class="short" id="short"></div>
@@ -68,14 +73,39 @@
  * Skala nierówna: długość ściśnięta, szerokość panela powiększona.
  * Kamera pokazuje windowRows rzędów i przesuwa się za bieżącym rzędem.
  * ============================================================ */
+/* LAYOUTS – geometria ekranu: tylko położenie pokoju i warsztatu (stół / odłożone / odpad).
+ * Wybór: parametr adresu ?ekran=pion | ?ekran=16x9, bez parametru – automatycznie z proporcji okna. */
+const LAYOUTS = Object.freeze({
+  pion: Object.freeze({
+    label: "pion",
+    windowRows: 3, width: 380, height: 470,
+    roomX0: 30, roomX1: 350, wallY: 34, rowThickness: 84,
+    separator: Object.freeze({ x1: 8, y1: 312, x2: 372, y2: 312 }),
+    bench: Object.freeze({ x: 30, y: 340, labelY: 330 }),
+    aside: Object.freeze({ x: 150, y: 340, labelY: 330, stepX: 68, maxSlots: 2 }),
+    waste: Object.freeze({ x: 292, y: 340, labelY: 330, stepX: 24, maxVisible: 3, slotWidth: 20 })
+  }),
+  "16x9": Object.freeze({
+    label: "16:9",
+    windowRows: 4, width: 640, height: 300,
+    roomX0: 40, roomX1: 440, wallY: 26, rowThickness: 60,
+    separator: Object.freeze({ x1: 472, y1: 8, x2: 472, y2: 292 }),
+    bench: Object.freeze({ x: 488, y: 28, labelY: 20 }),
+    aside: Object.freeze({ x: 488, y: 150, labelY: 142, stepX: 72, maxSlots: 2 }),
+    waste: Object.freeze({ x: 488, y: 236, labelY: 228, stepX: 24, maxVisible: 3, slotWidth: 20 })
+  })
+});
+const LayoutChoice = (() => {
+  const WIDE_MEDIA = "(min-aspect-ratio: 4/3)";
+  const forced = new URLSearchParams(location.search).get("ekran");
+  const key = forced in LAYOUTS ? forced : (matchMedia(WIDE_MEDIA).matches ? "16x9" : "pion");
+  return Object.freeze({ key, forced: forced in LAYOUTS, media: WIDE_MEDIA, other: key === "pion" ? "16x9" : "pion" });
+})();
+
 const VIEW = Object.freeze({
+  ...LAYOUTS[LayoutChoice.key],
   leftPlanSide: "top",
-  windowRows: 3, rowsBehindCurrent: 1,
-  width: 380, height: 470,
-  roomX0: 30, roomX1: 350, wallY: 34, rowThickness: 84,
-  workshopTopY: 312, zoneLabelY: 330, pieceY: 340,
-  bench: Object.freeze({ x: 30 }), aside: Object.freeze({ x: 150, stepX: 68, maxSlots: 2 }),
-  waste: Object.freeze({ x: 292, stepX: 24, maxVisible: 3, slotWidth: 20 }),
+  rowsBehindCurrent: 1,
   separation: 8, ripSeparation: 6,
   fonts: Object.freeze({ wall: 12, zone: 11, id: 12, len: 11, variant: 10, cut: 12, rowNo: 11, tag: 11 }),
   charWidthEm: 0.6,   // przybliżona szerokość znaku – żeby napis nie wychodził poza kawałek
@@ -168,7 +198,7 @@ const TimelineBuilder = Object.freeze({
     const rows = plan.rowPlan.rows, rowCount = rows.length;
     const chunks = new Map(), steps = [], cur = new Map(), asideSlots = [], wasteQueue = [];
     let cam = 0, rowNumber = 1;
-    const bench = { x: V.bench.x, y: V.pieceY };
+    const bench = { x: V.bench.x, y: V.bench.y };
     const def = (id, props) => chunks.set(id, { label: id, hU: G.T, ...props, id });   // id zawsze własne – kopie mogą dziedziczyć wygląd
     const put = (id, pos) => cur.set(id, { op: 1, ...pos });
     const placeAt = (id, p) => cur.set(id, { op: 1, placed: true, x: G.placeX(p), row: p.row.index });
@@ -183,14 +213,14 @@ const TimelineBuilder = Object.freeze({
       let i = asideSlots.indexOf(null);
       if (i < 0) { i = asideSlots.length; asideSlots.push(null); }
       asideSlots[i] = id;
-      return { x: V.aside.x + (i % V.aside.maxSlots) * V.aside.stepX, y: V.pieceY };
+      return { x: V.aside.x + (i % V.aside.maxSlots) * V.aside.stepX, y: V.aside.y };
     };
     const freeAside = (id) => { const i = asideSlots.indexOf(id); if (i >= 0) asideSlots[i] = null; };
     const toWaste = (id) => {
       wasteQueue.push(id);
       if (wasteQueue.length > V.waste.maxVisible) hide(wasteQueue.shift());   // na kupce widać tylko ostatnie
       const w = G.len(chunks.get(id).lenMm);
-      put(id, { x: V.waste.x + ((wasteQueue.length - 1) % V.waste.maxVisible) * V.waste.stepX, y: V.pieceY, scale: Math.min(1, V.waste.slotWidth / w) });
+      put(id, { x: V.waste.x + ((wasteQueue.length - 1) % V.waste.maxVisible) * V.waste.stepX, y: V.waste.y, scale: Math.min(1, V.waste.slotWidth / w) });
     };
     const placeOf = (p) => ({ x: G.placeX(p), y: G.rowY(p.row.index, cam) });
     const startLengths = [...new Set(rows.map((r) => r.startMm))].map(cm).join(" / ");
@@ -433,9 +463,10 @@ const StageRenderer = Object.freeze({
       const h = G.across(rows[r].widthMm);
       if (h >= F.rowNo + I.rowNo) o.push(`<text x="${rowNoX}" y="${G.rowY(r, cam) + h - 6}" text-anchor="${rowNoAnchor}" font-size="${F.rowNo}" font-weight="700" fill="${C.zoneText}">r${r + 1}</text>`);
     }
-    o.push(`<line x1="8" y1="${V.workshopTopY}" x2="${V.width - 8}" y2="${V.workshopTopY}" stroke="${C.zoneText}" stroke-width="0.6"/>`);
-    const zone = (x, t) => `<text x="${x}" y="${V.zoneLabelY}" font-size="${F.zone}" font-weight="700" fill="${C.zoneText}">${t}</text>`;
-    o.push(zone(V.bench.x, "STÓŁ (gilotyna)"), zone(V.aside.x, "ODŁOŻONE"), zone(V.waste.x, "ODPAD"));
+    const L = V.separator;
+    o.push(`<line x1="${L.x1}" y1="${L.y1}" x2="${L.x2}" y2="${L.y2}" stroke="${C.zoneText}" stroke-width="0.6"/>`);
+    const zone = (z, t) => `<text x="${z.x}" y="${z.labelY}" font-size="${F.zone}" font-weight="700" fill="${C.zoneText}">${t}</text>`;
+    o.push(zone(V.bench, "STÓŁ (gilotyna)"), zone(V.aside, "ODŁOŻONE"), zone(V.waste, "ODPAD"));
     return o.join("");
   },
   overlay(ov, chunks, state) {
@@ -449,7 +480,7 @@ const StageRenderer = Object.freeze({
     }
     if (ov.cutLine) {
       const { x, fromX, label } = ov.cutLine, D = V.dimension;
-      const y1 = V.pieceY - 6, y2 = V.pieceY + G.T + 6, yd = V.pieceY + G.T + D.offsetY;
+      const y1 = V.bench.y - 6, y2 = V.bench.y + G.T + 6, yd = V.bench.y + G.T + D.offsetY;
       o.push(`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${d.cutColor}" stroke-width="${S.cut * 1.3}" stroke-dasharray="${V.cutDash}"/>`);
       o.push(`<line x1="${fromX}" y1="${yd}" x2="${x}" y2="${yd}" stroke="${C.edge}" stroke-width="${S.dim}"/>`);
       for (const tx of [fromX, x]) o.push(`<line x1="${tx}" y1="${yd - D.tick}" x2="${tx}" y2="${yd + D.tick}" stroke="${C.edge}" stroke-width="${S.dim}"/>`);
@@ -547,6 +578,19 @@ const Player = (() => {
     el("prev").addEventListener("click", () => show(index - 1));
     el("next").addEventListener("click", () => show(index + 1));
     el("play").addEventListener("click", togglePlay);
+    el("layoutBtn").textContent = `ekran: ${VIEW.label} ⇄`;
+    el("layoutBtn").addEventListener("click", () => {
+      const url = new URL(location.href);
+      url.searchParams.set("ekran", LayoutChoice.other);
+      url.hash = `krok-${index + 1}`;
+      location.href = url.toString();
+    });
+    // bez wymuszonego układu: obrót ekranu / zmiana proporcji przebudowuje widok od tego samego kroku
+    if (!LayoutChoice.forced) matchMedia(LayoutChoice.media).addEventListener("change", () => {
+      location.hash = `krok-${index + 1}`;
+      location.reload();
+    });
+    document.body.dataset.layout = LayoutChoice.key;
     el("rowJump").addEventListener("change", (e) => {
       const n = Number(e.target.value);
       show(n === 1 ? 0 : steps.findIndex((s) => s.rowNumber === n));
@@ -563,7 +607,8 @@ const Player = (() => {
       if (Math.abs(dx) >= VIEW.swipeMinPx) show(index + (dx < 0 ? 1 : -1));
     });
     document.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") show(index + 1); if (e.key === "ArrowLeft") show(index - 1); });
-    requestAnimationFrame(() => show(0));
+    const fromHash = Number((location.hash.match(/krok-(\d+)/) || [])[1]);
+    requestAnimationFrame(() => show(fromHash ? fromHash - 1 : 0));
   }
   return { init };
 })();
