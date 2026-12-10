@@ -27,6 +27,8 @@
            padding: 10px 12px; font-size: 14px; box-shadow: 0 4px 14px #0002; display: none; z-index: 2; }
   .sheet.open { display: block; }
   .sheet .lg { margin: 4px 0; }
+  .sheet .hint { color: var(--muted); font-size: 12px; }
+  .chunk { cursor: pointer; }
   body[data-layout="16x9"] .top { padding: 4px 12px; }
   body[data-layout="16x9"] .short { min-height: 1.4em; font-size: 15px; margin-top: 2px; }
   body[data-layout="16x9"] .bottom { padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); }
@@ -109,7 +111,7 @@ const VIEW = Object.freeze({
   separation: 8, ripSeparation: 6,
   fonts: Object.freeze({ wall: 12, zone: 11, id: 12, len: 11, variant: 10, cut: 12, rowNo: 11, tag: 11 }),
   charWidthEm: 0.6,   // przybliżona szerokość znaku – żeby napis nie wychodził poza kawałek
-  minWidthFor: Object.freeze({ id: 42, len: 26, variant: 52 }),
+  minWidthFor: Object.freeze({ id: 42, len: 26, variant: 52, vertical: 10 }),   // węższe kawałki dostają napis pionowo
   minHeightFor: Object.freeze({ texts: 40 }),
   stroke: Object.freeze({ wall: 3, tongue: 3, groove: 2.2, cut: 2.6, focus: 3, arrow: 2.5, edge: 0.8, dim: 1.2,
                           lightEdge: 1.4 }),
@@ -407,6 +409,13 @@ const StageRenderer = Object.freeze({
     if (h < V.minHeightFor.texts) return o.join("");
     const lenText = c.isNew ? "nowy" : Format.cm(c.lenMm).replace(" cm", "");
     const showId = c.label && w >= V.minWidthFor.id;
+    if (!showId && w >= V.minWidthFor.vertical) {
+      // wąski kawałek: numer i długość pionowo, czcionka dopasowana do wysokości kawałka
+      const text = c.label ? `${c.label} · ${lenText}` : lenText;
+      const size = Math.min(F.len, (h - 2 * E.bar) / (text.length * V.charWidthEm));
+      o.push(`<text transform="translate(${w / 2 + size * 0.35},${cy}) rotate(-90)" text-anchor="middle" font-size="${size}" font-weight="700" fill="${d.textColor}">${text}</text>`);
+      return o.join("");
+    }
     const halfText = Math.max(lenText.length * F.len, showId ? c.label.length * F.id : 0) * V.charWidthEm / 2;
     const tu = Math.max(halfText, (c.edgeP ? E.bar : 0) / 2 + w / 2 - (c.edgeW ? (E.bar + E.triangleLen + 1) / 2 : 0));   // środek wolnego pola
     const tx = ax(tu);
@@ -513,6 +522,26 @@ const StageRenderer = Object.freeze({
 /* ============================================================
  * Player – kroki, odtwarzanie, przesuwanie palcem, skok do rzędu, „więcej” i legenda
  * ============================================================ */
+/* ============================================================
+ * PieceInfo – opis kawałka po stuknięciu (wymiary dla wąskich pasków)
+ * ============================================================ */
+const PieceInfo = Object.freeze({
+  html(c) {
+    const cm = Format.cm, sfx = CONFIG.ids.pieceSuffix;
+    const width = c.hU === Geometry.T ? CONFIG.panel.widthMm : Math.round(c.hU / Geometry.sy);
+    const edge = (has, name) => has ? name : `${name.replace(/ [▶◀▮]$/, "")} – cięta`;
+    const lines = [
+      `<b>${c.label || "odpad"}</b>${c.isNew ? " – cały panel (nowy)" : ""}${c.isWaste && c.label ? " – odpad" : ""}`,
+      `długość: <b>${cm(c.lenMm)}</b> · szerokość: <b>${cm(width)}</b>${c.variant && !c.isWaste ? ` · ${Format.variant(c.variant, CONFIG)}` : ""}`,
+      c.noEdges ? "pasek odpadu po cięciu wzdłużnym" : `krótkie: ${edge(c.edgeW, `krawędź W ${Orient.wSymbol}`)}, ${edge(c.edgeP, "krawędź P ▮")}`,
+      c.notch ? `wycięcie narożne: ${cm(Math.round(c.notch.wU / Geometry.sy))} × ${cm(Math.round(c.notch.lenU / Geometry.len(1)))}` : "",
+      c.cutLongW ? "długa krawędź W odcięta (ostatni rząd)" : "",
+      `<span class="hint">kawałek ${sfx.W} – z krótką krawędzią W, ${sfx.P} – z krótką krawędzią P · stuknij, aby zamknąć</span>`
+    ];
+    return lines.filter(Boolean).map((l) => `<div class="lg">${l}</div>`).join("");
+  }
+});
+
 const Player_transform = (s) => `translate(${s.x}px, ${s.y}px) scale(${s.scale ?? 1})`;
 const Player = (() => {
   const el = (id) => document.getElementById(id);
@@ -544,6 +573,7 @@ const Player = (() => {
       `<div class="lg">kawałek ${sfx.W} – z krótką krawędzią W · kawałek ${sfx.P} – z krótką krawędzią P</div>`,
       `<div class="lg">„nowy” – cały panel z paczki · ${Format.variant(dec.variantsMin, CONFIG)}…${Format.variant(dec.variantsMax, CONFIG)} – wariant dekoru</div>`,
       `<div class="lg"><span style="color:${C.focus}">▭</span> co bierzesz / gdzie kładziesz · w podłodze krawędzie są szare</div>`,
+      `<div class="lg">Stuknij dowolny kawałek – pokażą się jego wymiary i krawędzie.</div>`,
       `<div class="lg">Widok schematyczny: długość ściśnięta, szerokość powiększona; widać ${VIEW.windowRows} rzędy wokół bieżącego.</div>`
     ].join("");
   }
@@ -556,6 +586,7 @@ const Player = (() => {
       const s = step.state.get(node.dataset.id);
       if (s) { node.style.transform = Player_transform(s); node.style.opacity = s.op; node.classList.toggle("placed", !!s.placed); }
       else node.style.opacity = 0;
+      node.style.pointerEvents = s && s.op ? "auto" : "none";   // niewidoczne kawałki nie przechwytują stuknięć
     });
     el("overlay").innerHTML = StageRenderer.overlay(step.overlay, chunks, step.state);
     el("short").textContent = step.short;
@@ -595,7 +626,14 @@ const Player = (() => {
       const n = Number(e.target.value);
       show(n === 1 ? 0 : steps.findIndex((s) => s.rowNumber === n));
     });
-    el("moreBtn").addEventListener("click", () => toggleSheet("detail", "legend"));
+    el("moreBtn").addEventListener("click", () => { el("detail").textContent = steps[index].detail; toggleSheet("detail", "legend"); });
+    el("stage").addEventListener("click", (e) => {
+      const node = e.target.closest(".chunk");
+      if (!node) return;
+      el("detail").innerHTML = PieceInfo.html(chunks.get(node.dataset.id));
+      el("legend").classList.remove("open");
+      el("detail").classList.add("open");
+    });
     el("legendBtn").addEventListener("click", () => toggleSheet("legend", "detail"));
     el("detail").addEventListener("click", () => el("detail").classList.remove("open"));
     el("legend").addEventListener("click", () => el("legend").classList.remove("open"));
