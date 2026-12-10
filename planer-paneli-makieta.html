@@ -159,11 +159,17 @@ const CONFIG = Object.freeze({
   room: Object.freeze({ name: "Salon", lengthMm: 6577, widthMm: 5727,
     walls: Object.freeze({ terrace: "TARAS", kitchen: "KUCHNIA", row1: "ściana rzędu 1", opposite: "ściana przeciwległa" }),
     planSides: Object.freeze({ top: "terrace", bottom: "kitchen", right: "row1", left: "opposite" }),   // która ściana leży na której stronie planu
-    roleNames: Object.freeze({ start: "START", meta: "META" }) }),
+    roleNames: Object.freeze({ start: "START", meta: "META" }),
+    // Wnęki okienne w ścianie TARAS (szkic użytkownika 10.12.2026): odcinki od ściany rzędu 1: 49 | wnęka 116 | 238 | wnęka 116 | ≈54 cm (reszta do 572,7)
+    recesses: Object.freeze([
+      Object.freeze({ name: "wnęka okienna 1", wall: "terrace", fromRow1WallMm: 490, widthMm: 1160, depthMm: 160 }),
+      Object.freeze({ name: "wnęka okienna 2", wall: "terrace", fromRow1WallMm: 4030, widthMm: 1160, depthMm: 160 })
+    ]) }),
   expansionGapMm: 12,
   panel: Object.freeze({ name: "Kronoplus Dąb Paryski 7 mm AC4", lengthMm: 1285, widthMm: 192, perPack: 10,
     tongueMm: 15 }),   // pióro zmierzone przez użytkownika
-  cutting: Object.freeze({ kerfMm: 3, minPieceMm: 300, minJointOffsetMm: 300, minRowWidthMm: 50 }),
+  cutting: Object.freeze({ kerfMm: 3, minPieceMm: 300, minJointOffsetMm: 300, minRowWidthMm: 50,
+    minNotchMm: 20 }),   // węższe zachodzenie rzędu na wnękę pomijamy – mieści się w szczelinie dylatacyjnej
   purchase: Object.freeze({ reserveRatio: 0.05 }),
   patterns: Object.freeze({
     p30_70_110: Object.freeze({ label: "30 / 70 / 110 cm (zalecany)", baseMm: 300, stepMm: 400, cycle: 3 }),
@@ -248,6 +254,28 @@ const VariantModelFactory = Object.freeze({
 });
 
 /* ============================================================
+ * RecessModel – wnęki w ścianie START: o ile rząd jest dłuższy i czy kawałek
+ * początkowy potrzebuje wycięcia narożnego (gdy rząd tylko częściowo trafia we wnękę)
+ * ============================================================ */
+const RecessModel = Object.freeze({
+  /** rowFromMm / rowToMm – położenie rzędu mierzone od ściany rzędu 1 */
+  forRow(cfg, startWallKey, rowFromMm, rowToMm) {
+    const gap = cfg.expansionGapMm, min = cfg.cutting.minNotchMm;
+    for (const rc of cfg.room.recesses) {
+      if (rc.wall !== startWallKey) continue;
+      const inFrom = rc.fromRow1WallMm + gap, inTo = rc.fromRow1WallMm + rc.widthMm - gap;
+      const overlap = Math.min(rowToMm, inTo) - Math.max(rowFromMm, inFrom);
+      if (overlap < min) continue;
+      const rowWidth = rowToMm - rowFromMm, cutAway = rowWidth - overlap;
+      const notch = cutAway <= 0 ? null   // każde zachodzenie na węgar wnęki wymaga wycięcia, nawet wąskiego
+        : Object.freeze({ widthMm: Math.round(cutAway), depthMm: rc.depthMm, side: rowFromMm < inFrom ? "row1" : "far" });
+      return Object.freeze({ name: rc.name, depthMm: rc.depthMm, notch });
+    }
+    return null;
+  }
+});
+
+/* ============================================================
  * RowPlanner – geometria rzędów
  * ============================================================ */
 const RowPlanner = Object.freeze({
@@ -257,16 +285,20 @@ const RowPlanner = Object.freeze({
     const layWidthMm = cfg.room.widthMm - 2 * gap;
     const P = cfg.panel.lengthMm, PW = cfg.panel.widthMm;
     const rowCount = Math.ceil(layWidthMm / PW);
+    const startWallKey = cfg.room.planSides[cfg.defaults.startEdge];
     const rows = [];
     for (let r = 0; r < rowCount; r++) {
       const widthMm = Math.min(PW, layWidthMm - r * PW);
       const startMm = strategy.startLengthForRow(r);
       const fullCount = Math.floor((layLengthMm - startMm) / P);
       const endMm = layLengthMm - startMm - fullCount * P;
-      const segments = [{ role: "start", lenMm: startMm }];
+      const rowFromMm = gap + r * PW;
+      const recess = RecessModel.forRow(cfg, startWallKey, rowFromMm, rowFromMm + widthMm);
+      const extMm = recess ? recess.depthMm : 0;   // wnęka wydłuża tylko kawałek początkowy – styki zostają na miejscu
+      const segments = [{ role: "start", lenMm: startMm + extMm }];
       for (let k = 0; k < fullCount; k++) segments.push({ role: "full", lenMm: P });
       if (endMm > 0) segments.push({ role: "end", lenMm: endMm });
-      let offset = 0;
+      let offset = -extMm;
       segments.forEach((s) => { s.offsetMm = offset; offset += s.lenMm; });
       const prevStart = r > 0 ? strategy.startLengthForRow(r - 1) : null;
       const jointOffsetMm = prevStart === null ? null : RowPlanner.jointDistance(startMm, prevStart, P);
@@ -275,9 +307,10 @@ const RowPlanner = Object.freeze({
       if (endMm > 0 && endMm < cfg.cutting.minPieceMm) warnings.push(`kawałek końcowy ${Format.cm(endMm)} < ${Format.cm(cfg.cutting.minPieceMm)}`);
       if (jointOffsetMm !== null && jointOffsetMm < cfg.cutting.minJointOffsetMm) warnings.push(`przesunięcie styków ${Format.cm(jointOffsetMm)} < ${Format.cm(cfg.cutting.minJointOffsetMm)}`);
       if (widthMm < cfg.cutting.minRowWidthMm) warnings.push(`rząd tylko ${Format.cm(widthMm)} szerokości`);
+      if (startMm + extMm + cfg.cutting.kerfMm > P) warnings.push(`kawałek początkowy z wnęką ${Format.cm(startMm + extMm)} dłuższy niż panel`);
       rows.push({ index: r, number: r + 1, type: strategy.rowType(r), widthMm,
         isFirst: r === 0, isLast: r === rowCount - 1, ripped: widthMm < PW,
-        startMm, endMm, segments, jointOffsetMm, warnings });
+        startMm, endMm, segments, jointOffsetMm, warnings, recess });
     }
     return Object.freeze({ layLengthMm, layWidthMm, rows });
   },
@@ -382,9 +415,14 @@ const PieceAllocator = Object.freeze({
           }
           if (seg.role === "end") text += ` Długość sprawdź miarką na miejscu (ze szczeliną dylatacyjną ${gapText}).`;
         }
+        const notch = seg.role === "start" && row.recess ? row.recess.notch : null;
+        if (seg.role === "start" && row.recess) {
+          text += ` ${row.recess.name}: kawałek dłuższy o ${Format.cm(row.recess.depthMm)}, zaczyna się przy dnie wnęki (szczelina ${gapText}).`;
+          if (notch) text += ` Wytnij narożnik ${Format.cm(notch.widthMm)} × ${Format.cm(notch.depthMm)} przy krótkiej krawędzi ciętej, od strony długiej krawędzi ${notch.side === "row1" ? "P" : "W"} (wyrzynarką); sprawdź na miejscu.`;
+        }
         if (row.ripped) text += ` Przetnij wzdłuż na szerokość ${Format.cm(row.widthMm)}.`;
         pieces.push({ step: pieces.length, row, role: seg.role, id, pack, variant, source, cut,
-          lenMm: seg.lenMm, offsetMm: seg.offsetMm, widthMm: row.widthMm,
+          lenMm: seg.lenMm, offsetMm: seg.offsetMm, widthMm: row.widthMm, notch,
           cutShortP: seg.role === "start", cutShortW: seg.role === "end", cutLongW: row.ripped, text });
       }
     }
@@ -532,13 +570,42 @@ const SvgRenderer = Object.freeze({
         out.push(`<text transform="translate(${cx + d.idFontMm * 0.35},${y + h / 2}) rotate(-90)" text-anchor="middle" font-size="${d.idFontMm}" fill="${d.textColor}" font-weight="600">${p.id}</text>`);
       }
       if (plan.conflicts.steps.has(p.step)) out.push(`<rect x="${x + d.conflictStrokeMm / 2}" y="${y + d.conflictStrokeMm / 2}" width="${w - d.conflictStrokeMm}" height="${h - d.conflictStrokeMm}" fill="none" stroke="${d.conflictColor}" stroke-width="${d.conflictStrokeMm}"/>`);
+      if (p.notch) {
+        // wycięcie narożne przy krótkiej krawędzi ciętej (START); "row1" = od strony ściany rzędu 1 (w prawo na planie)
+        const nw = p.notch.widthMm, nh = p.notch.depthMm, nx = p.notch.side === "row1" ? x + w - nw : x, ny = shortPY - (fromBottom ? nh : 0);
+        out.push(`<rect x="${nx}" y="${ny}" width="${nw}" height="${nh}" fill="#ffffff"/>`);
+        out.push(cutLine(nx, ny + (fromBottom ? 0 : nh), nx + nw, ny + (fromBottom ? 0 : nh)));
+        const sx = p.notch.side === "row1" ? nx : nx + nw;
+        out.push(cutLine(sx, ny, sx, ny + nh));
+      }
       if (p.step === options.currentStep) out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${d.highlightColor}" stroke-width="${d.highlightStrokeMm}"/>`);
       out.push(`</g>`);
     }
 
     // ściany (tylko widoczny fragment)
     const wall = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${d.wallColor}" stroke-width="${d.wallStrokeMm}"/>`;
-    out.push(wall(xMin, M, xMax, M), wall(xMin, M + L, xMax, M + L));
+    // ściana krótka z wnękami: linia lica z przerwami + obrys wnęk (wnęki tylko w ścianie START)
+    const shortWall = (side, yFace, outward) => {
+      const key = cfg.room.planSides[side];
+      const recs = cfg.room.recesses.filter((rc) => rc.wall === key)
+        .map((rc) => ({ ...rc, x1: M + W - rc.fromRow1WallMm - rc.widthMm, x2: M + W - rc.fromRow1WallMm }))
+        .sort((a, b) => a.x1 - b.x1);
+      let cursor = xMin;
+      for (const rc of recs) {
+        const a = Math.max(rc.x1, xMin), b = Math.min(rc.x2, xMax);
+        if (b <= a) continue;
+        if (a > cursor) out.push(wall(cursor, yFace, a, yFace));
+        const yBack = yFace + outward * rc.depthMm;
+        out.push(wall(a, yBack, b, yBack));
+        if (rc.x1 >= xMin) out.push(wall(rc.x1, yFace, rc.x1, yBack));
+        if (rc.x2 <= xMax) out.push(wall(rc.x2, yFace, rc.x2, yBack));
+        out.push(`<text x="${(a + b) / 2}" y="${yBack + outward * d.rowNoFontMm * (outward < 0 ? 0.7 : 1.4)}" text-anchor="middle" font-size="${d.rowNoFontMm}" fill="${d.labelColor}">${rc.name}</text>`);
+        cursor = b;
+      }
+      if (cursor < xMax) out.push(wall(cursor, yFace, xMax, yFace));
+    };
+    shortWall("top", M, -1);
+    shortWall("bottom", M + L, 1);
     if (includesFirst) out.push(wall(M + W, M, M + W, M + L));
     if (includesLast) out.push(wall(M, M, M, M + L));
 
@@ -554,7 +621,7 @@ const SvgRenderer = Object.freeze({
     };
     const topText = shortWallText("top"), bottomText = shortWallText("bottom");
     const label = (x, y, text, rot = 0) => `<text transform="translate(${x},${y}) rotate(${rot})" text-anchor="middle" font-size="${d.labelFontMm}" fill="${d.wallColor}" font-weight="700">${text}</text>`;
-    out.push(label(cxView, M - d.labelFontMm * 1.6, options.pageLabel ? `${options.pageLabel} · ${topText}` : `${topText} · ${Format.m(W)}`));
+    out.push(label(cxView, M - d.labelFontMm * 2.4, options.pageLabel ? `${options.pageLabel} · ${topText}` : `${topText} · ${Format.m(W)}`));
     out.push(label(cxView, M + L + d.labelFontMm * 2.4, bottomText));
     out.push(label(xMax + d.labelFontMm * 1.6, M + L / 2, includesFirst ? `${Walls.nameOf(cfg, "right")} · ${Format.m(L)}` : `◀ ciąg dalszy: rzędy 1–${fromRow} (strona 1)`, 90));
     out.push(label(xMin - d.labelFontMm * 1.0, M + L / 2, includesLast ? `${Walls.nameOf(cfg, "left")} · ostatni rząd` : `ciąg dalszy: rzędy ${toRow + 2}–${rows.length} (strona 2) ▶`, -90));

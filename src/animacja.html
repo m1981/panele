@@ -83,7 +83,7 @@ const VIEW = Object.freeze({
   dimension: Object.freeze({ offsetY: 10, textGap: 14, tick: 4, zeroGap: 3 }),
   tags: Object.freeze({ firstOffsetY: 14, lineGap: 14 }),
   returnArrow: Object.freeze({ inset: 14, head: 10, headHalf: 6, labelDy: 8, dash: "8 5" }),
-  labelInset: Object.freeze({ variant: 4, rowNo: 6, wallLeft: 10, wallRight: 12 }),
+  labelInset: Object.freeze({ variant: 4, rowNo: 6, wallLeft: 18, wallRight: 12 }),
   tool: "gilotyna, dekor do góry",
   remeasureToleranceMm: 5,
   autoplayMs: 2600, swipeMinPx: 40,
@@ -120,7 +120,7 @@ const Geometry = (() => {
   const startX = Orient.dir > 0 ? VIEW.roomX0 + gap * sx : VIEW.roomX1 - gap * sx;
   return Object.freeze({
     len, T: VIEW.rowThickness,
-    rowY: (rowIndex) => VIEW.wallY + gap * sy + rowIndex * VIEW.rowThickness,
+    sy, rowY: (rowIndex) => VIEW.wallY + gap * sy + rowIndex * VIEW.rowThickness,
     placeOf: (p) => ({ x: Orient.dir > 0 ? startX + len(p.offsetMm) : startX - len(p.offsetMm + p.lenMm),
                        y: VIEW.wallY + gap * sy + p.row.index * VIEW.rowThickness }),
     startWallX: Orient.dir > 0 ? VIEW.roomX0 : VIEW.roomX1,
@@ -249,8 +249,14 @@ const TimelineBuilder = Object.freeze({
       put(restId, c.restStored ? asidePos(restId) : wastePos());
       snap(placeShort(p), placeDetail(p), focusOf(p, place));
     }
+    const recessRows = plan.rowPlan.rows.filter((r) => r.recess);
+    const groups = [...new Set(recessRows.map((r) => r.recess.name))].map((name) => {
+      const rs = recessRows.filter((r) => r.recess.name === name), notched = rs.filter((r) => r.recess.notch).map((r) => r.number);
+      return `${name}: rzędy ${rs[0].number}–${rs[rs.length - 1].number} (kawałek początkowy dłuższy o ${Format.cm(rs[0].recess.depthMm)}${notched.length ? `, wycięcie narożne w rzędach ${notched.join(", ")}` : ""})`;
+    });
+    const recessNote = groups.length ? ` Uwaga, wnęki przy ${S.label}: ${groups.join("; ")} – szczegóły w planerze.` : "";
     snap(`Gotowe: rzędy 1–${V.rowsShown}`,
-      `Każdy kolejny rząd tak samo: od ${S.label} kawałek początkowy (${startLengths}), całe panele, kawałek końcowy sprawdzony na miejscu przy ${M.label}. Odłożone reszty wykorzystasz w kolejnych rzędach.`);
+      `Każdy kolejny rząd tak samo: od ${S.label} kawałek początkowy (${startLengths}), całe panele, kawałek końcowy sprawdzony na miejscu przy ${M.label}. Odłożone reszty wykorzystasz w kolejnych rzędach.${recessNote}`);
     return { chunks, steps };
   }
 });
@@ -309,8 +315,26 @@ const StageRenderer = Object.freeze({
     const o = [];
     for (let g = 0; g < V.ghostRows; g++) o.push(`<rect x="${x0}" y="${G.rowY(V.rowsShown + g)}" width="${x1 - x0}" height="${G.T}" fill="${C.ghost}"/>`);
     o.push(`<line x1="${x0}" y1="${yTop}" x2="${x1}" y2="${yTop}" stroke="${d.wallColor}" stroke-width="${S.wall}"/>`);
-    o.push(`<line x1="${x0}" y1="${yTop}" x2="${x0}" y2="${yBot}" stroke="${d.wallColor}" stroke-width="${S.wall}"/>`);
-    o.push(`<line x1="${x1}" y1="${yTop}" x2="${x1}" y2="${yBot}" stroke="${d.wallColor}" stroke-width="${S.wall}"/>`);
+    const wallLine = (xa, ya, xb, yb) => `<line x1="${xa}" y1="${ya}" x2="${xb}" y2="${yb}" stroke="${d.wallColor}" stroke-width="${S.wall}"/>`;
+    o.push(wallLine(G.metaWallX, yTop, G.metaWallX, yBot));
+    // ściana START z wnękami (wnęka wychodzi na zewnątrz pokoju); widoczny tylko fragment przy rzędach 1–3
+    const xs = G.startWallX, out = -Orient.dir, lat = (mm) => V.wallY + mm * G.sy;
+    const startKey = CONFIG.room.planSides[Orient.roles.start.side];
+    let cursor = yTop;
+    CONFIG.room.recesses.filter((rc) => rc.wall === startKey)
+      .map((rc) => ({ ...rc, ya: lat(rc.fromRow1WallMm), yb: lat(rc.fromRow1WallMm + rc.widthMm) }))
+      .sort((a, b) => a.ya - b.ya)
+      .forEach((rc) => {
+        const a = Math.max(rc.ya, yTop), b = Math.min(rc.yb, yBot);
+        if (b <= a) return;
+        const xb = xs + out * G.len(rc.depthMm);
+        if (a > cursor) o.push(wallLine(xs, cursor, xs, a));
+        o.push(wallLine(xb, a, xb, b));
+        if (rc.ya >= yTop) o.push(wallLine(xs, rc.ya, xb, rc.ya));
+        if (rc.yb <= yBot) o.push(wallLine(xs, rc.yb, xb, rc.yb));
+        cursor = b;
+      });
+    if (cursor < yBot) o.push(wallLine(xs, cursor, xs, yBot));
     o.push(`<line x1="${x0}" y1="${yBot}" x2="${x1}" y2="${yBot}" stroke="${C.zoneText}" stroke-width="1" stroke-dasharray="4 4"/>`);
     const row1Wall = Walls.nameOf(CONFIG, "right");   // etykieta na rysunku: nazwa z CONFIG
     o.push(`<text x="${(x0 + x1) / 2}" y="${yTop - 9}" text-anchor="middle" font-size="${F.wall}" font-weight="700" fill="${d.wallColor}">${row1Wall[0].toUpperCase() + row1Wall.slice(1)} · stoisz twarzą</text>`);

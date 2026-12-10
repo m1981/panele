@@ -65,6 +65,11 @@ Kształt krawędzi potwierdzony przez użytkownika z pamięci (10.12.2026); przy
 | **rząd** | Panele w jednej linii od START do META. Numeracja od ściany rzędu 1. | – |
 | **wzór przesunięć** | Długości kawałków początkowych powtarzane co 3 rzędy: A 30 cm, B 70 cm, C 110 cm. | – |
 | **szczelina dylatacyjna** | Odstęp od każdej ściany: 12 mm (instrukcja: 12–15 mm), mierzony do końca pióra. | dylatacja |
+| **wnęka okienna** | Cofnięcie ściany TARAS przy oknie/drzwiach tarasowych; 116 cm szerokości, 16 cm głębokości, dwie sztuki. Rzędy, które w nią trafiają, mają kawałek początkowy dłuższy o głębokość wnęki. | – |
+| **dno wnęki** | Ściana na końcu wnęki (przy oknie). Kawałek początkowy rzędu we wnęce zaczyna się przy dnie wnęki, ze szczeliną dylatacyjną. | – |
+| **węgarek** | Boczna ściana wnęki, prostopadła do ściany TARAS. | ościeże |
+| **wycięcie narożne** | Prostokątny narożnik wycięty z kawałka początkowego, gdy rząd tylko częściowo trafia we wnękę (wyrzynarką). | – |
+| **wnęka przejściowa** | Przejście w ścianie przeciwległej, ok. 22 cm głębokości do listwy przejściowej; wymiary szerokości i położenia do zmierzenia. | – |
 | **klin** | Dystans trzymający szczelinę dylatacyjną w trakcie układania. | dystans |
 
 ## 5. Paczki i dekor
